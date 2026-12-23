@@ -50,6 +50,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.update
@@ -116,7 +117,7 @@ class Diagnostics(private val app: App) {
         test("mic", "Captura del micrófono (2 s)") {
             if (!app.probe.granted(Manifest.permission.RECORD_AUDIO)) throw Skip("Sin permiso")
             var route = ""
-            val frames = withTimeout(10_000) { app.mic.frames().take(62).toList().also { app.mic.status.value?.let { route = "${typeOnly(it.device)}, ${it.sampleRate} Hz, efectos: ${it.effects.size}" } } }
+            val frames = withTimeout(10_000) { app.mic.frames().onEach { app.mic.status.value?.let { route = "${typeOnly(it.device)}, ${it.sampleRate} Hz, efectos: ${it.effects.size}" } }.take(62).toList() }
             val all = frames.flatMap { it.asIterable() }
             check(all.any { it != 0f }) { "El sistema entregó solo silencio digital" }
             val rms = sqrt(all.sumOf { (it * it).toDouble() } / all.size)
@@ -141,6 +142,8 @@ class Diagnostics(private val app: App) {
                 val asr = runCatching { WhisperRecognizer.load(app, bad, 2).close() }
                 val lm = runCatching { LlamaModel.load(app, bad, com.speakassist.core.ChatTemplate.CHATML, 2, 2).close() }
                 check(asr.isFailure && lm.isFailure) { "Se aceptó un archivo no válido" }
+                // Un fallo de enlace con la biblioteca nativa no cuenta como rechazo del modelo.
+                listOf(asr, lm).forEach { r -> r.exceptionOrNull()?.let { if (it is LinkageError) throw it } }
             } finally { bad.delete() }
             "Ambos motores informaron del error"
         }

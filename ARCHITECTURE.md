@@ -47,9 +47,9 @@ Los motores se sustituyen implementando las interfaces de `core/Contracts.kt`.
 5. Si el texto se parece a la última sugerencia, es el usuario repitiéndola: se registra y no se responde.
 6. Orden de resolución de la respuesta, de más rápido y seguro a más costoso:
    - `QuickReplies`: saludos y fórmulas frecuentes, sin inferencia.
-   - `requiresDecision` / `PersonalTopics`: compromisos, invitaciones y datos personales ausentes. Frases fijas; el modelo no contesta.
-   - Modelo de lenguaje: una sola pasada produce traducción, respuesta y significado, con gramática GBNF.
-7. La voz empieza cuando la línea de la respuesta está completa, antes de generar su significado.
+   - `requiresDecision` / `PersonalTopics`: compromisos, invitaciones, datos personales ausentes y preguntas de sí o no sobre el usuario. Frases fijas; el modelo no contesta.
+   - Modelo de lenguaje: tres peticiones cortas en orden: traducir lo oído, responder y traducir la respuesta. Cada una con gramática GBNF y su prefijo en caché.
+7. La voz empieza cuando la respuesta está completa, antes de traducir su significado.
 8. Una intervención nueva cancela la generación anterior.
 
 ## Concurrencia y ciclo de vida

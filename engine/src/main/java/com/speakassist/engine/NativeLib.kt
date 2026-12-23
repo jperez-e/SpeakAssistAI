@@ -2,7 +2,7 @@ package com.speakassist.engine
 
 import android.content.Context
 
-internal fun interface PieceSink { fun onPiece(bytes: ByteArray): Boolean }
+fun interface PieceSink { fun onPiece(bytes: ByteArray): Boolean }
 
 object NativeLib {
     @Volatile private var devices = -1
@@ -18,22 +18,23 @@ object NativeLib {
 
     fun systemInfo(context: Context): String { ensure(context); return nSystemInfo() }
 
+    // Públicas a propósito: Kotlin altera el nombre de las funciones `internal` y JNI no encontraría su implementación.
     @JvmStatic private external fun nInit(libDir: String): Int
     @JvmStatic private external fun nSystemInfo(): String
 
-    @JvmStatic internal external fun nAsrLoad(path: ByteArray): Long
-    @JvmStatic internal external fun nAsrFree(h: Long)
-    @JvmStatic internal external fun nAsrCancel(h: Long, v: Boolean)
-    @JvmStatic internal external fun nAsrTranscribe(h: Long, pcm: FloatArray, lang: ByteArray, threads: Int, audioCtx: Int, prompt: ByteArray, maxTokens: Int): ByteArray?
+    @JvmStatic external fun nAsrLoad(path: ByteArray): Long
+    @JvmStatic external fun nAsrFree(h: Long)
+    @JvmStatic external fun nAsrCancel(h: Long, v: Boolean)
+    @JvmStatic external fun nAsrTranscribe(h: Long, pcm: FloatArray, lang: ByteArray, threads: Int, audioCtx: Int, prompt: ByteArray, maxTokens: Int): ByteArray?
 
-    @JvmStatic internal external fun nVadLoad(path: ByteArray): Long
-    @JvmStatic internal external fun nVadFree(h: Long)
-    @JvmStatic internal external fun nVadReset(h: Long)
-    @JvmStatic internal external fun nVadProcess(h: Long, pcm: FloatArray): Float
+    @JvmStatic external fun nVadLoad(path: ByteArray): Long
+    @JvmStatic external fun nVadFree(h: Long)
+    @JvmStatic external fun nVadReset(h: Long)
+    @JvmStatic external fun nVadProcess(h: Long, pcm: FloatArray): Float
 
-    @JvmStatic internal external fun nLlmLoad(path: ByteArray, nCtx: Int, threads: Int, batchThreads: Int): Long
-    @JvmStatic internal external fun nLlmFree(h: Long)
-    @JvmStatic internal external fun nLlmCancel(h: Long, v: Boolean)
-    @JvmStatic internal external fun nLlmThreads(h: Long, threads: Int, batchThreads: Int)
-    @JvmStatic internal external fun nLlmGenerate(h: Long, segs: Array<ByteArray>, trusted: BooleanArray, nPrefix: Int, grammar: ByteArray, maxTokens: Int, temp: Float, seed: Int, cb: PieceSink): DoubleArray?
+    @JvmStatic external fun nLlmLoad(path: ByteArray, nCtx: Int, threads: Int, batchThreads: Int): Long
+    @JvmStatic external fun nLlmFree(h: Long)
+    @JvmStatic external fun nLlmCancel(h: Long, v: Boolean)
+    @JvmStatic external fun nLlmThreads(h: Long, threads: Int, batchThreads: Int)
+    @JvmStatic external fun nLlmGenerate(h: Long, segs: Array<ByteArray>, trusted: BooleanArray, nPrefix: Int, grammar: ByteArray, maxTokens: Int, temp: Float, seed: Int, cb: PieceSink): DoubleArray?
 }

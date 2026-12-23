@@ -4,11 +4,11 @@
 
 **2. Voz del sistema (Android TextToSpeech), no Piper.** Piper depende de espeak-ng (GPL-3). La app solo acepta voces marcadas como sin conexión. Se sintetiza a memoria y se reproduce con `AudioTrack` para elegir y comprobar la salida antes de emitir la primera palabra.
 
-**3. Un solo modelo para traducir y responder.** Dos modelos duplicarían memoria y carga. Una única generación da las tres líneas.
+**3. Un solo modelo, una tarea por petición.** Dos modelos duplicarían la memoria. La primera versión pedía traducción y respuesta en una sola generación; en las pruebas, los modelos de 0.8B y 2B confundían ambas (contestaban la pregunta en vez de traducirla). Con peticiones separadas y ejemplos en formato de conversación, el modelo de 2B mejoró con claridad. El coste es evaluar algo más de texto.
 
-**4. Las instrucciones y el perfil forman un prefijo fijo en caché.** Se evalúa una vez y se copia por secuencia. Así funciona también en Qwen3.5, cuya memoria híbrida no admite recortes parciales.
+**4. Prefijos fijos en caché, uno por tarea.** Instrucciones y ejemplos se evalúan una vez y se copian por secuencia. Así funciona también en Qwen3.5, cuya memoria híbrida no admite recortes parciales. Si no caben todos, se descarta el menos usado.
 
-**5. Barreras deterministas antes del modelo.** En las pruebas, Qwen3.5 0.8B inventó un país de origen y aceptó una invitación pese a las instrucciones. Los datos personales ausentes, las invitaciones y los compromisos se resuelven con frases fijas.
+**5. Barreras deterministas antes del modelo.** En las pruebas, los modelos de 0.8B y 2B inventaron un país de origen y el estado civil, y el de 0.8B aceptó una invitación, pese a las instrucciones. Los datos personales ausentes, las preguntas de sí o no sobre el usuario, las invitaciones y los compromisos se resuelven con frases fijas entre las que el usuario elige.
 
 **6. Variantes de CPU en tiempo de ejecución.** Se empaquetan siete variantes ARM de ggml y se carga la adecuada (dotprod, i8mm, SVE2, SME). Obliga a extraer las bibliotecas al instalar.
 

@@ -9,8 +9,9 @@
 ## Cambios habituales
 
 - **Añadir un modelo:** entrada en `ModelCatalog` con URL fijada a un commit, tamaño y SHA-256 (`https://huggingface.co/api/models/<repo>?blobs=true`). Comprueba licencia y plantilla de chat.
-- **Cambiar el prompt:** `PromptBuilder`. El prefijo debe ser idéntico en todas las tareas o se pierde la caché; hay una prueba que lo exige.
+- **Cambiar el prompt:** `PromptBuilder`. El prefijo de cada tarea debe ser constante o se pierde la caché; hay una prueba que lo exige.
 - **Actualizar llama.cpp o whisper.cpp:** sustituye el subconjunto de `third_party/`, actualiza `VERSIONS.txt` y las versiones de `CMakeLists.txt`. Ambos comparten el ggml de llama.cpp: compila y ejecuta el diagnóstico.
+- **Funciones nativas:** no las declares `internal`: Kotlin les cambia el nombre y JNI no las encuentra. Solo se nota al ejecutar en un dispositivo o emulador.
 - **Otro motor:** implementa la interfaz de `Contracts.kt` y créalo en `EngineHub`.
 
 ## Compilación nativa
