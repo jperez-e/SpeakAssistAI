@@ -415,10 +415,12 @@ class ConversationEngine(
             return
         }
         val pb = prompts ?: return noModel()
-        if (UtteranceClassifier.requiresDecision(heard.text)) {
-            // La app no contesta por el usuario: traduce y ofrece ganar tiempo.
+        val fixed = cannedDecision(heard.text)
+        if (fixed != null) {
+            // La app no contesta por el usuario: ofrece la frase de inmediato y traduce lo que oyó.
+            publish(fixed.first(), startedAt, forced)
+            _view.update { it.copy(alternatives = fixed.drop(1)) }
             translateOnly(heard, startedAt, speak = false)
-            publish(QuickReplies.deferral, startedAt, forced)
             return
         }
         machine.moveTo(SessionState.TRANSLATING)
@@ -449,6 +451,13 @@ class ConversationEngine(
         if (!published || final == null) throw IllegalStateException("El modelo no produjo una respuesta válida")
         lastSpoken = final.text to final.meaning
         if (config.alternatives && !lightMode && (forced || config.assist == AssistLevel.FULL)) offerAlternatives(pb, heard)
+    }
+
+    /** Decisiones, invitaciones y datos personales ausentes: respuestas fijas, nunca generadas. */
+    private fun cannedDecision(heard: String): List<Suggestion>? {
+        if (native != Language.ES || target != Language.EN) return null
+        if (UtteranceClassifier.requiresDecision(heard)) return listOf(QuickReplies.deferral)
+        return PersonalTopics.invitation(heard) ?: PersonalTopics.missing(heard, config.profile.factList())?.let { listOf(it) }
     }
 
     private suspend fun offerAlternatives(pb: PromptBuilder, heard: Turn) {
@@ -523,7 +532,7 @@ class ConversationEngine(
         _view.update { it.copy(suggestion = s, suggestionComplete = true) }
         lastSpoken = s.text to s.meaning
         metrics.record(Stage.END_TO_END, now() - startedAt)
-        if (config.autoSpeak && (forced || config.assist == AssistLevel.FULL)) say(s.text, s.meaning, target, startedAt)
+        if (config.autoSpeak && !s.hasSlot && (forced || config.assist == AssistLevel.FULL)) say(s.text, s.meaning, target, startedAt)
     }
 
     private suspend fun generate(r: LlmRequest, onText: (String) -> Unit) {

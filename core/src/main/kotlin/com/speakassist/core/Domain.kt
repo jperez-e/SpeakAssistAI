@@ -109,5 +109,8 @@ data class Suggestion(
     /** Contiene datos concretos que no aparecen en la conversación ni en el perfil. */
     val unverified: List<String> = emptyList(),
 ) {
-    enum class Style(val label: String) { SHORT("Corta"), NATURAL("Natural"), PROFESSIONAL("Profesional") }
+    enum class Style(val label: String) { SHORT("Corta"), NATURAL("Natural"), PROFESSIONAL("Profesional"), ACCEPT("Aceptar"), DECLINE("Rechazar") }
+
+    /** Le falta un dato que solo el usuario conoce: se muestra, pero no se lee en voz alta. */
+    val hasSlot: Boolean get() = PersonalTopics.SLOT in text
 }

@@ -65,7 +65,7 @@ class WhisperRecognizer private constructor(h: Long, @Volatile var threads: Int)
         val min = SAMPLE_RATE * 11 / 10
         val audio = if (pcm.size < min) pcm.copyOf(min) else pcm
         val raw = native { h ->
-            NativeLib.nAsrTranscribe(h, audio, (language?.code ?: "auto").toByteArray(), threads, audioContext(audio.size), prompt.toByteArray(), if (partial) 48 else 160)
+            NativeLib.nAsrTranscribe(h, audio, (language?.code ?: "auto").toByteArray(), threads, audioContext(audio.size), prompt.toByteArray(), maxTokens(pcm.size))
         }
         currentCoroutineContext().ensureActive()
         if (raw == null) throw CancellationException("Reconocimiento cancelado")
@@ -79,6 +79,9 @@ class WhisperRecognizer private constructor(h: Long, @Volatile var threads: Int)
             val needed = samples * 50 / SAMPLE_RATE + 128
             return ((needed + 63) / 64 * 64).coerceIn(512, 1500)
         }
+
+        /** Nadie habla a más de unos 9 tokens por segundo: el límite corta los bucles antes de que cuesten segundos. */
+        fun maxTokens(samples: Int): Int = (samples * 9 / SAMPLE_RATE + 14).coerceAtMost(200)
 
         fun load(context: Context, model: File, threads: Int): WhisperRecognizer {
             NativeLib.ensure(context)

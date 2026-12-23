@@ -38,3 +38,8 @@ dependencies {
     api(project(":core"))
     implementation(libs.kotlinx.coroutines.android)
 }
+
+// Una sola variante: el código nativo es idéntico en depuración y release, y compilarlo dos veces cuesta minutos.
+androidComponents {
+    beforeVariants(selector().withBuildType("debug")) { it.enable = false }
+}

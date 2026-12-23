@@ -33,6 +33,7 @@ android {
     }
 
     buildTypes {
+        debug { matchingFallbacks += "release" }
         release {
             optimization { enable = true }
             signingConfig = signingConfigs.findByName("production")

@@ -84,7 +84,7 @@ class EngineTest {
         try { body(rig) } finally { rig.engine.stop(); rig.scope.cancel() }
     }
 
-    @Test fun `ruta completa de la pregunta a la voz`() = engineTest({ rig(FakeAsr("What do you do for a living?" to Language.EN)) }) { r ->
+    @Test fun `ruta completa de la pregunta a la voz`() = engineTest({ rig(FakeAsr("What do you do for a living?" to Language.EN), config = SessionConfig(profile = UserProfile(authorizedFacts = "Job: IT support"), partialTranscripts = false, alternatives = false)) }) { r ->
         r.engine.start(); r.mic.silence(2); advanceTimeBy(100)
         assertEquals(SessionState.LISTENING, r.v.state); assertTrue(r.v.microphoneOpen)
         r.mic.say(); r.mic.silence(300); advanceTimeBy(4_500)
@@ -100,7 +100,7 @@ class EngineTest {
 
     @Test fun `la voz empieza antes de terminar la generación`() {
         val llm = FakeLlm().apply { stepMs = 30 }
-        engineTest({ rig(FakeAsr("Where do you work?" to Language.EN), llm) }) { r ->
+        engineTest({ rig(FakeAsr("Is the office far from here?" to Language.EN), llm) }) { r ->
             r.engine.start(); r.mic.say(); r.mic.silence(200)
             while (r.tts.spoken.isEmpty()) advanceTimeBy(20)
             assertEquals("", r.v.suggestion!!.meaning)
@@ -109,7 +109,7 @@ class EngineTest {
 
     @Test fun `repetir la sugerencia no genera otra y cuenta como práctica`() {
         val practiced = ArrayList<String>()
-        engineTest({ rig(FakeAsr("Where do you work?" to Language.EN, "I work in IT support" to Language.EN), listener = object : SessionListener { override fun onPhrasePracticed(text: String, meaning: String) { practiced += text } }) }) { r ->
+        engineTest({ rig(FakeAsr("Is the office far from here?" to Language.EN, "I work in IT support" to Language.EN), listener = object : SessionListener { override fun onPhrasePracticed(text: String, meaning: String) { practiced += text } }) }) { r ->
             r.engine.start(); r.mic.say(); r.mic.silence(100); advanceTimeBy(6_000)
             r.mic.say(); r.mic.silence(50); advanceTimeBy(5_000)
             assertEquals(1, r.llm!!.requests.size)
@@ -120,14 +120,14 @@ class EngineTest {
 
     @Test fun `una intervención nueva cancela la sugerencia obsoleta`() {
         val llm = FakeLlm().apply { stepMs = 100 }
-        engineTest({ rig(FakeAsr("Where do you work?" to Language.EN, "Actually, do you like football?" to Language.EN), llm) }) { r ->
+        engineTest({ rig(FakeAsr("Is the office far from here?" to Language.EN, "Actually, do you like football?" to Language.EN), llm) }) { r ->
             r.engine.start(); r.mic.say(); r.mic.say(); r.mic.silence(400); advanceTimeBy(12_000)
             assertEquals(1, r.llm!!.cancelled); assertEquals(1L, r.metrics.cancelledSuggestions)
             assertEquals(1, r.tts.spoken.size)
         }
     }
 
-    @Test fun `con altavoz se ignora el micrófono mientras suena la voz`() = engineTest({ rig(FakeAsr("Where do you work?" to Language.EN), tts = FakeTts(leak = true).apply { durationMs = 10_000 }) }) { r ->
+    @Test fun `con altavoz se ignora el micrófono mientras suena la voz`() = engineTest({ rig(FakeAsr("Is the office far from here?" to Language.EN), tts = FakeTts(leak = true).apply { durationMs = 10_000 }) }) { r ->
         r.engine.start(); r.mic.say(); r.mic.silence(5); while (r.tts.spoken.isEmpty()) advanceTimeBy(50)
         r.mic.say(); advanceTimeBy(5_000)
         assertEquals(1, r.asr.calls)
@@ -135,7 +135,7 @@ class EngineTest {
 
     @Test fun `finalizar cierra micrófono, voz e inferencia al instante y borra el texto`() {
         val llm = FakeLlm().apply { stepMs = 500 }
-        engineTest({ rig(FakeAsr("Where do you work?" to Language.EN), llm) }) { r ->
+        engineTest({ rig(FakeAsr("Is the office far from here?" to Language.EN), llm) }) { r ->
             r.engine.start(); r.mic.say(); r.mic.silence(200); advanceTimeBy(4_000)
             assertEquals(1, r.mic.open)
             r.engine.stop(); runCurrent()
@@ -151,7 +151,7 @@ class EngineTest {
         r.engine.resume(); advanceTimeBy(100); assertEquals(1, r.mic.open); assertEquals(SessionState.LISTENING, r.v.state)
     }
 
-    @Test fun `cambiar de dispositivo reabre la captura sin perder el contexto`() = engineTest({ rig(FakeAsr("Where do you work?" to Language.EN)) }) { r ->
+    @Test fun `cambiar de dispositivo reabre la captura sin perder el contexto`() = engineTest({ rig(FakeAsr("Is the office far from here?" to Language.EN)) }) { r ->
         r.engine.start(); r.mic.say(); r.mic.silence(500); advanceTimeBy(8_000)
         r.engine.reconnect("Auriculares desconectados"); advanceTimeBy(200)
         assertEquals(2, r.mic.opened); assertEquals(1, r.mic.open); assertEquals(1, r.v.turns.size); assertEquals(SessionState.LISTENING, r.v.state)
@@ -185,6 +185,24 @@ class EngineTest {
         }
     }
 
+    @Test fun `un dato personal que falta se deja en blanco en vez de inventarlo`() {
+        val llm = FakeLlm { "ES: ¿De dónde eres?\n" }
+        engineTest({ rig(FakeAsr("Where are you from?" to Language.EN), llm) }) { r ->
+            r.engine.start(); r.mic.say(); r.mic.silence(200); advanceTimeBy(5_000)
+            assertEquals("I'm from ___.", r.v.suggestion!!.text); assertEquals("¿De dónde eres?", r.v.turns.single().translation)
+            assertTrue(llm.requests.none { "MY EN" in it.grammar }); assertTrue(r.tts.spoken.isEmpty())
+        }
+    }
+
+    @Test fun `una invitación ofrece aceptar o rechazar sin decidir`() {
+        val llm = FakeLlm { "ES: ¿Puedes venir a mi fiesta?\n" }
+        engineTest({ rig(FakeAsr("Can you come to my party on Saturday?" to Language.EN), llm) }) { r ->
+            r.engine.start(); r.mic.say(); r.mic.silence(200); advanceTimeBy(5_000)
+            assertTrue(r.v.suggestion!!.requiresDecision)
+            assertEquals(listOf(Suggestion.Style.ACCEPT, Suggestion.Style.DECLINE), r.v.alternatives.map { it.style })
+        }
+    }
+
     @Test fun `hablar en español en copiloto produce la frase en inglés`() {
         val llm = FakeLlm { "EN: I need help with my computer.\n" }
         engineTest({ rig(FakeAsr("Necesito ayuda con mi computadora" to Language.ES), llm) }) { r ->
@@ -202,7 +220,7 @@ class EngineTest {
         }
     }
 
-    @Test fun `sin modelo de lenguaje siguen la transcripción y las frases frecuentes`() = engineTest({ rig(FakeAsr("How are you?" to Language.EN, "Where do you work?" to Language.EN), null) }) { r ->
+    @Test fun `sin modelo de lenguaje siguen la transcripción y las frases frecuentes`() = engineTest({ rig(FakeAsr("How are you?" to Language.EN, "Is the office far from here?" to Language.EN), null) }) { r ->
         r.engine.start(); r.mic.say(); r.mic.silence(100); advanceTimeBy(5_000)
         assertEquals("I'm doing well, thank you. And you?", r.v.suggestion!!.text)
         r.mic.say(); r.mic.silence(50); advanceTimeBy(4_000)
@@ -220,7 +238,7 @@ class EngineTest {
         r.engine.setTalking(false); advanceTimeBy(1_000); assertEquals(1, r.asr.calls)
     }
 
-    @Test fun `los niveles sin ayuda no sugieren salvo petición`() = engineTest({ rig(FakeAsr("Where do you work?" to Language.EN), config = SessionConfig(assist = AssistLevel.INDEPENDENT, partialTranscripts = false, alternatives = false)) }) { r ->
+    @Test fun `los niveles sin ayuda no sugieren salvo petición`() = engineTest({ rig(FakeAsr("Is the office far from here?" to Language.EN), config = SessionConfig(assist = AssistLevel.INDEPENDENT, partialTranscripts = false, alternatives = false)) }) { r ->
         r.engine.start(); r.mic.say(); r.mic.silence(500); advanceTimeBy(4_000)
         assertNull(r.v.suggestion); assertTrue(r.llm!!.requests.isEmpty())
         r.engine.requestSuggestion(); advanceTimeBy(2_000); assertEquals("I work in IT support.", r.v.suggestion!!.text)

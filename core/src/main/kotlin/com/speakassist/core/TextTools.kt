@@ -76,9 +76,27 @@ object TranscriptFilter {
         "please subscribe", "blank audio", "music", "musica", "silence", "applause", "aplausos",
     )
 
-    fun clean(raw: String): String = raw
-        .replace(Regex("[\\[(*♪][^\\])*♪]*[\\])*♪]"), " ")
-        .replace(Regex("\\s+"), " ").trim().trim('-').trim()
+    fun clean(raw: String): String = collapse(
+        raw.replace(Regex("[\\[(*♪][^\\])*♪]*[\\])*♪]"), " ").replace(Regex("\\s+"), " ").trim().trim('-').trim(),
+    )
+
+    /** Reduce a una sola aparición el fragmento que Whisper repite en bucle (tres o más veces seguidas). */
+    private fun collapse(s: String): String {
+        val w = s.split(' ')
+        val n = w.map { TextTools.normalize(it) }
+        for (start in 0..minOf(12, w.size - 3)) for (len in 1..(w.size - start) / 3) {
+            val unit = n.subList(start, start + len)
+            var end = start + len
+            while (end + len <= n.size && n.subList(end, end + len) == unit) end += len
+            val times = (end - start) / len
+            // Una palabra repetida tres veces puede ser habla real ("no, no, no").
+            if (times < if (len == 1) 5 else 3) continue
+            val tail = n.subList(end, n.size)
+            val cut = tail.size < len && unit.subList(0, tail.size) == tail
+            return (w.subList(0, start + len) + if (cut) emptyList() else w.subList(end, w.size)).joinToString(" ")
+        }
+        return s
+    }
 
     fun isUsable(t: Transcript): Boolean {
         val w = TextTools.words(t.text)

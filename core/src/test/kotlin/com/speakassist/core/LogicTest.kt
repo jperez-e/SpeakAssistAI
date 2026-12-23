@@ -79,6 +79,17 @@ class UnderstandingTest {
         listOf("What do you do for a living?", "How was your weekend?", "Where are you from?").forEach { assertFalse(it, UtteranceClassifier.requiresDecision(it)) }
     }
 
+    @Test fun `distingue preguntas personales con y sin dato autorizado`() {
+        val facts = listOf("Job: IT support", "I'm from Santo Domingo")
+        assertNull(PersonalTopics.missing("What do you do for a living?", facts))
+        assertNull(PersonalTopics.missing("Where are you from?", facts))
+        assertEquals("I have ___.", PersonalTopics.missing("Do you have kids?", facts)!!.text)
+        assertEquals("For about ___.", PersonalTopics.missing("How long have you been working there?", facts)!!.text)
+        assertNull(PersonalTopics.missing("What do you do when the server is down?", emptyList()))
+        assertNotNull(PersonalTopics.invitation("Do you want to grab a coffee?"))
+        assertNull(PersonalTopics.invitation("Do you want to install the update?"))
+    }
+
     @Test fun `detecta datos inventados`() {
         val known = listOf("Job: IT support", "Where did you study?")
         assertEquals(listOf("Harvard"), FactGuard.unsupported("I studied at Harvard.", known))
@@ -138,6 +149,14 @@ class TextTest {
         assertFalse(TranscriptFilter.isUsable(t("Hello there", p = 0.1f)))
         assertFalse(TranscriptFilter.isUsable(t("no no no no no no no no no no")))
         assertTrue(TranscriptFilter.isUsable(t("What do you do for a living?")))
+    }
+
+    @Test fun `colapsa los bucles de Whisper sin tocar repeticiones naturales`() {
+        assertEquals("Hold on.", TranscriptFilter.clean("Hold on. ".repeat(40) + "Hold"))
+        assertEquals("Well, I like it.", TranscriptFilter.clean("Well, I like it. I like it. I like it. I like it."))
+        assertEquals("No, no, no, I can't.", TranscriptFilter.clean("No, no, no, I can't."))
+        assertEquals("What do you do for a living?", TranscriptFilter.clean("What do you do for a living?"))
+        assertEquals("", TranscriptFilter.clean(""))
     }
 
     @Test fun `la pista oculta contenido pero conserva el arranque`() {
