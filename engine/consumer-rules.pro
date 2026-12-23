@@ -1,0 +1,3 @@
+-keep class com.speakassist.engine.NativeLib { *; }
+-keep interface com.speakassist.engine.PieceSink { *; }
+-keepclassmembers class * implements com.speakassist.engine.PieceSink { boolean onPiece(byte[]); }

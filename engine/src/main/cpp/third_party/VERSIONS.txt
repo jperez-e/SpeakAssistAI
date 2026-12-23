@@ -1,0 +1,3 @@
+llama.cpp  bbc3aab975a73077fa2f5fbba35848221de1fd82 (2026-12-23) MIT
+whisper.cpp v1.9.6 96ec4d9823e9d0211944172da35f9f29134af990 MIT (usa el ggml de llama.cpp)
+Subconjunto: solo backend CPU. Sin modificaciones en las fuentes.

@@ -1,0 +1,109 @@
+package com.speakassist.ai.audio
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.pm.PackageManager
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioRecord
+import android.media.AudioRecordingConfiguration
+import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.AudioEffect
+import android.media.audiofx.AutomaticGainControl
+import android.media.audiofx.NoiseSuppressor
+import com.speakassist.ai.data.MicChoice
+import com.speakassist.core.AudioSource
+import com.speakassist.core.Framer
+import com.speakassist.core.Resampler
+import com.speakassist.core.SAMPLE_RATE
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+
+/** Ruta real informada por el sistema mientras se graba. */
+data class MicStatus(val device: String, val sampleRate: Int, val source: String, val effects: List<String>, val notice: String?, val silenced: Boolean)
+
+class MicSource(
+    private val context: Context,
+    private val router: AudioRouter,
+    private val choice: () -> MicChoice,
+    private val effectsEnabled: () -> Boolean,
+) : AudioSource {
+    val status = MutableStateFlow<MicStatus?>(null)
+
+    override fun frames(): Flow<FloatArray> = flow {
+        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
+            throw SecurityException("Falta el permiso de micrófono")
+        val route = router.acquire(choice())
+        var effects: List<AudioEffect> = emptyList()
+        var rec: AudioRecord? = null
+        val callback = object : AudioManager.AudioRecordingCallback() {
+            override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>) {
+                val id = rec?.audioSessionId ?: return
+                // El sistema entrega silencio durante llamadas o si otra app tiene prioridad.
+                configs.firstOrNull { it.clientAudioSessionId == id }?.let { c -> status.value = status.value?.copy(silenced = c.isClientSilenced) }
+            }
+        }
+        try {
+            val source = if (route.communication) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.VOICE_RECOGNITION
+            val r = open(source)
+            rec = r
+            route.device?.let { r.preferredDevice = it }
+            if (effectsEnabled()) effects = attachEffects(r.audioSessionId)
+            router.manager.registerAudioRecordingCallback(callback, null)
+            r.startRecording()
+            check(r.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "El micrófono está ocupado por otra aplicación" }
+
+            val chunk = ShortArray(r.sampleRate / 50)
+            val resampler = Resampler(r.sampleRate, SAMPLE_RATE)
+            val framer = Framer()
+            var reported = false
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val n = r.read(chunk, 0, chunk.size)
+                if (n < 0) throw IllegalStateException(if (n == AudioRecord.ERROR_DEAD_OBJECT) "El dispositivo de audio se desconectó" else "Error de lectura del micrófono ($n)")
+                if (!reported) {
+                    reported = true
+                    status.value = MicStatus(
+                        r.routedDevice?.let { AudioRouter.label(it) }?.let { "${it.typeName} · ${it.name}" } ?: "Desconocido", r.sampleRate,
+                        if (route.communication) "VOICE_COMMUNICATION" else "VOICE_RECOGNITION", effects.map { it.descriptor.name }, route.fallback, false,
+                    )
+                }
+                framer.push(resampler.process(FloatArray(n) { chunk[it] / 32768f })) { emit(it) }
+            }
+        } finally {
+            router.manager.unregisterAudioRecordingCallback(callback)
+            effects.forEach { runCatching { it.release() } }
+            rec?.let { runCatching { it.stop() }; it.release() }
+            router.release()
+            status.value = null
+        }
+    }.flowOn(Dispatchers.IO)
+
+    @SuppressLint("MissingPermission")
+    private fun open(source: Int): AudioRecord {
+        for (rate in intArrayOf(SAMPLE_RATE, 48_000, 44_100)) {
+            val min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+            if (min <= 0) continue
+            val r = AudioRecord.Builder().setAudioSource(source)
+                .setAudioFormat(AudioFormat.Builder().setSampleRate(rate).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_IN_MONO).build())
+                .setBufferSizeInBytes(maxOf(min * 2, rate / 2)).build()
+            if (r.state == AudioRecord.STATE_INITIALIZED) return r
+            r.release()
+        }
+        throw IllegalStateException("El micrófono no se pudo inicializar")
+    }
+
+    private fun attachEffects(session: Int): List<AudioEffect> = buildList {
+        fun add(e: AudioEffect?) { if (e != null && runCatching { e.enabled = true; e.enabled }.getOrDefault(false)) add(e) else e?.release() }
+        if (AcousticEchoCanceler.isAvailable()) add(runCatching { AcousticEchoCanceler.create(session) }.getOrNull())
+        if (NoiseSuppressor.isAvailable()) add(runCatching { NoiseSuppressor.create(session) }.getOrNull())
+        if (AutomaticGainControl.isAvailable()) add(runCatching { AutomaticGainControl.create(session) }.getOrNull())
+    }
+}
