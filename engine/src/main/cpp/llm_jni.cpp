@@ -6,8 +6,8 @@
 #include <memory>
 #include <vector>
 
-// Secuencia 0: generación en curso. Secuencia 1: prefijo estático (instrucciones y perfil) ya evaluado.
-// Copiar 1->0 evita reevaluar el prefijo y funciona también con arquitecturas híbridas/recurrentes,
+// Secuencia 0: generación en curso. Secuencias 1..N: prefijos (instrucciones y ejemplos de cada tarea) ya evaluados.
+// Copiar k->0 evita reevaluar el prefijo y funciona también con arquitecturas híbridas/recurrentes,
 // donde no se puede recortar una secuencia por la mitad.
 namespace {
 struct Llm {
@@ -15,7 +15,10 @@ struct Llm {
     llama_context * ctx = nullptr;
     llama_batch_ext * batch = nullptr;
     int n_batch = 256;
-    std::vector<llama_token> prefix;
+    struct Slot { std::vector<llama_token> tokens; uint64_t used = 0; };
+    Slot slots[4];
+    uint64_t clock = 0;
+    void clear() { llama_memory_clear(llama_get_memory(ctx), false); for (auto & s : slots) s = Slot(); }
     std::atomic<bool> cancel{false};
 };
 bool llm_abort(void * p) { return static_cast<Llm *>(p)->cancel.load(); }
@@ -66,7 +69,7 @@ Java_com_speakassist_engine_NativeLib_nLlmLoad(JNIEnv * env, jclass, jbyteArray 
         cp.n_ctx = (uint32_t) nCtx;
         cp.n_batch = (uint32_t) m->n_batch;
         cp.n_ubatch = (uint32_t) m->n_batch;
-        cp.n_seq_max = 2;
+        cp.n_seq_max = 5;
         cp.kv_unified = true;
         cp.n_threads = threads;
         cp.n_threads_batch = batchThreads;
@@ -138,22 +141,44 @@ Java_com_speakassist_engine_NativeLib_nLlmGenerate(JNIEnv * env, jclass, jlong h
 
         llama_memory_seq_rm(mem, 0, -1, -1);
         int rc = 0;
-        if (!prefix.empty() && prefix == m->prefix) {
-            llama_memory_seq_cp(mem, 1, 0, -1, -1);
+        int slot = -1;
+        // Los demás prefijos ocupan la misma ventana: se descartan los menos usados hasta que quepa esta petición.
+        const auto makeRoom = [&](int keep) {
+            for (;;) {
+                size_t held = 0;
+                int oldest = -1;
+                for (int k = 0; k < 4; k++) {
+                    if (k == keep || m->slots[k].tokens.empty()) continue;
+                    held += m->slots[k].tokens.size();
+                    if (oldest < 0 || m->slots[k].used < m->slots[oldest].used) oldest = k;
+                }
+                if (oldest < 0 || held + (size_t) (nPrompt + maxTokens + 8) <= (size_t) llama_n_ctx(m->ctx)) return;
+                llama_memory_seq_rm(mem, oldest + 1, -1, -1);
+                m->slots[oldest] = Llm::Slot();
+            }
+        };
+        for (int k = 0; k < 4 && !prefix.empty(); k++) if (m->slots[k].tokens == prefix) slot = k;
+        if (slot >= 0) {
+            makeRoom(slot);
+            llama_memory_seq_cp(mem, slot + 1, 0, -1, -1);
             nCached = (int) prefix.size();
         } else {
-            llama_memory_clear(mem, false);
-            m->prefix.clear();
+            slot = 0;
+            makeRoom(-1);
+            for (int k = 1; k < 4; k++) if (m->slots[k].used < m->slots[slot].used) slot = k;
+            llama_memory_seq_rm(mem, slot + 1, -1, -1);
+            m->slots[slot] = Llm::Slot();
             rc = eval(m, prefix, 0);
             if (rc == 0) {
-                llama_memory_seq_cp(mem, 0, 1, -1, -1);
-                m->prefix = prefix;
+                llama_memory_seq_cp(mem, 0, slot + 1, -1, -1);
+                m->slots[slot].tokens = prefix;
             }
         }
+        m->slots[slot].used = ++m->clock;
         if (rc == 0) rc = eval(m, rest, (int) prefix.size());
         tPrompt = ggml_time_us();
         if (rc == 2) reason = 2;
-        else if (rc != 0) { llama_memory_clear(mem, false); m->prefix.clear(); throw std::runtime_error("Error de inferencia al evaluar el contexto"); }
+        else if (rc != 0) { m->clear(); throw std::runtime_error("Error de inferencia al evaluar el contexto"); }
 
         if (reason != 2 && maxTokens > 0) {
             std::unique_ptr<llama_sampler, void (*)(llama_sampler *)> smpl(

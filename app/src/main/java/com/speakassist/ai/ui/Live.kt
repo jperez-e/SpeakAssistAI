@@ -156,11 +156,12 @@ private fun StatusBar(v: SessionView, loading: String?, device: String?, silence
 
 @Composable
 private fun SuggestionCard(s: Suggestion, v: SessionView, assist: AssistLevel, reveal: Boolean, onReveal: () -> Unit, onRepeat: () -> Unit, onSpeak: (Suggestion) -> Unit) {
-    val full = reveal || s.hasSlot || s.requiresDecision || assist == AssistLevel.FULL || assist == AssistLevel.CORRECTION || assist == AssistLevel.INDEPENDENT || v.turns.lastOrNull()?.speaker == Speaker.USER
+    val full = reveal || s.hasSlot || s.choice || s.requiresDecision || assist == AssistLevel.FULL || assist == AssistLevel.CORRECTION || assist == AssistLevel.INDEPENDENT || v.turns.lastOrNull()?.speaker == Speaker.USER
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when {
                 s.requiresDecision -> Text("Esta respuesta la decides tú. Para ganar tiempo:", style = MaterialTheme.typography.labelLarge)
+                s.choice -> Text("Elige tu respuesta", style = MaterialTheme.typography.labelLarge)
                 s.hasSlot -> Text("Completa tú la frase", style = MaterialTheme.typography.labelLarge)
                 !full && assist == AssistLevel.KEYWORDS -> Text("Palabras clave", style = MaterialTheme.typography.labelLarge)
                 !full -> Text("Pista", style = MaterialTheme.typography.labelLarge)
@@ -174,7 +175,7 @@ private fun SuggestionCard(s: Suggestion, v: SessionView, assist: AssistLevel, r
             if (s.hasSlot) Text("Puedes añadir este dato en Ajustes para que la IA lo use.", style = MaterialTheme.typography.bodySmall)
             if (s.unverified.isNotEmpty() && full) Text("Comprueba antes de decirlo: ${s.unverified.joinToString()}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (full) FilledTonalButton(onRepeat, enabled = v.suggestionComplete && !s.hasSlot) { Text("Repetir") } else FilledTonalButton(onReveal) { Text("Mostrar frase") }
+                if (full) FilledTonalButton(onRepeat, enabled = v.suggestionComplete && !s.hasSlot) { Text(if (s.choice) "Oír" else "Repetir") } else FilledTonalButton(onReveal) { Text("Mostrar frase") }
             }
             if (full) v.alternatives.forEach { a ->
                 Column {

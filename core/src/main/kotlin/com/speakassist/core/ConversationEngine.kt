@@ -414,62 +414,45 @@ class ConversationEngine(
             publish(Suggestion(quick.reply, quick.meaning), startedAt, forced)
             return
         }
-        val pb = prompts ?: return noModel()
         val fixed = cannedDecision(heard.text)
         if (fixed != null) {
-            // La app no contesta por el usuario: ofrece la frase de inmediato y traduce lo que oyó.
-            publish(fixed.first(), startedAt, forced)
+            // La app no contesta por el usuario: ofrece las frases de inmediato y traduce lo que oyó.
             _view.update { it.copy(alternatives = fixed.drop(1)) }
-            translateOnly(heard, startedAt, speak = false)
+            publish(fixed.first(), startedAt, forced)
+            if (prompts != null) translateOnly(heard, startedAt, speak = false)
             return
         }
-        machine.moveTo(SessionState.TRANSLATING)
-        val nat = native.code.uppercase(); val tgt = target.code.uppercase()
-        var translated = false; var published = false
+        val pb = prompts ?: return noModel()
+        translateOnly(heard, startedAt, speak = false)
+        machine.moveTo(SessionState.GENERATING)
         val begin = now()
-        generate(pb.reply(heard.text, history(heard))) { text ->
-            val lines = LabeledLines.parse(text)
-            LabeledLines.value(lines, nat)?.let { setTranslation(heard.id, it) }
-            if (!translated && LabeledLines.value(lines, nat, onlyComplete = true) != null) {
-                translated = true
-                metrics.record(Stage.TRANSLATION, now() - begin)
-                machine.moveTo(SessionState.GENERATING)
-            }
-            val reply = LabeledLines.value(lines, "MY $tgt")
-            if (reply != null) {
-                val done = LabeledLines.value(lines, "MY $tgt", onlyComplete = true) != null
-                val s = Suggestion(reply, LabeledLines.value(lines, "MY $nat").orEmpty(), unverified = if (done) unsupported(reply, heard) else emptyList())
-                if (done && !published) {
-                    // La voz empieza en cuanto la frase está completa, sin esperar a su traducción.
-                    published = true
-                    metrics.record(Stage.REPLY, now() - begin)
-                    publish(s, startedAt, forced)
-                } else _view.update { it.copy(suggestion = s) }
-            }
-        }
-        val final = _view.value.suggestion
-        if (!published || final == null) throw IllegalStateException("El modelo no produjo una respuesta válida")
-        lastSpoken = final.text to final.meaning
-        if (config.alternatives && !lightMode && (forced || config.assist == AssistLevel.FULL)) offerAlternatives(pb, heard)
+        val reply = generate(pb.reply(heard.text, history(heard))) { t -> _view.update { it.copy(suggestion = Suggestion(t, "")) } }
+        if (reply.isEmpty()) throw IllegalStateException("El modelo no produjo una respuesta válida")
+        metrics.record(Stage.REPLY, now() - begin)
+        val s = Suggestion(reply, "", unverified = unsupported(reply, heard))
+        // La voz empieza en cuanto la frase está completa, sin esperar a su traducción.
+        publish(s, startedAt, forced)
+        generate(pb.translate(reply, target)) { t -> _view.update { it.copy(suggestion = s.copy(meaning = t)) } }
+        lastSpoken = _view.value.suggestion?.let { it.text to it.meaning } ?: lastSpoken
+        if (config.alternatives && !lightMode && (forced || config.assist == AssistLevel.FULL)) offerAlternatives(pb, heard, reply)
     }
 
     /** Decisiones, invitaciones y datos personales ausentes: respuestas fijas, nunca generadas. */
     private fun cannedDecision(heard: String): List<Suggestion>? {
         if (native != Language.ES || target != Language.EN) return null
         if (UtteranceClassifier.requiresDecision(heard)) return listOf(QuickReplies.deferral)
-        return PersonalTopics.invitation(heard) ?: PersonalTopics.missing(heard, config.profile.factList())?.let { listOf(it) }
+        val facts = config.profile.factList()
+        return PersonalTopics.invitation(heard) ?: PersonalTopics.missing(heard, facts)?.let { listOf(it) } ?: PersonalTopics.yesOrNo(heard, facts)
     }
 
-    private suspend fun offerAlternatives(pb: PromptBuilder, heard: Turn) {
-        val nat = native.code.uppercase(); val tgt = target.code.uppercase()
-        generate(pb.alternatives(heard.text, history(heard))) { text ->
-            val l = LabeledLines.parse(text)
-            val out = listOf("SHORT" to Suggestion.Style.SHORT, "PROFESSIONAL" to Suggestion.Style.PROFESSIONAL).mapNotNull { (k, style) ->
-                val a = LabeledLines.value(l, "$k $tgt", true) ?: return@mapNotNull null
-                val m = LabeledLines.value(l, "$k $nat", true) ?: return@mapNotNull null
-                Suggestion(a, m, style, unverified = unsupported(a, heard))
-            }
-            if (out.size != _view.value.alternatives.size) _view.update { it.copy(alternatives = out) }
+    private suspend fun offerAlternatives(pb: PromptBuilder, heard: Turn, natural: String) {
+        val seen = mutableSetOf(TextTools.normalize(natural))
+        for (style in listOf(Suggestion.Style.SHORT, Suggestion.Style.PROFESSIONAL)) {
+            if (lightMode) return
+            val text = generate(pb.reply(heard.text, history(heard), style)) {}
+            if (text.isEmpty() || !seen.add(TextTools.normalize(text))) continue
+            val meaning = generate(pb.translate(text, target)) {}
+            _view.update { it.copy(alternatives = it.alternatives + Suggestion(text, meaning, style, unverified = unsupported(text, heard))) }
         }
     }
 
@@ -482,12 +465,7 @@ class ConversationEngine(
             if (pb == null) return noModel()
             machine.moveTo(SessionState.TRANSLATING)
             val begin = now()
-            var result = ""
-            generate(pb.translate(turn.text, turn.language, history(turn))) { t ->
-                LabeledLines.value(LabeledLines.parse(t), to.code.uppercase())?.let { result = it; setTranslation(turn.id, it) }
-            }
-            metrics.record(Stage.TRANSLATION, now() - begin)
-            result
+            generate(pb.translate(turn.text, turn.language)) { t -> setTranslation(turn.id, t) }.also { metrics.record(Stage.TRANSLATION, now() - begin) }
         }
         if (text.isEmpty()) throw IllegalStateException("Traducción vacía")
         setTranslation(turn.id, text)
@@ -503,13 +481,7 @@ class ConversationEngine(
         val pb = prompts ?: return noModel()
         machine.moveTo(SessionState.TRANSLATING)
         val begin = now()
-        var phrase = ""
-        generate(pb.translate(turn.text, native, history(turn))) { t ->
-            LabeledLines.value(LabeledLines.parse(t), target.code.uppercase())?.let {
-                phrase = it
-                _view.update { v -> v.copy(suggestion = Suggestion(it, turn.text)) }
-            }
-        }
+        val phrase = generate(pb.translate(turn.text, native)) { t -> _view.update { it.copy(suggestion = Suggestion(t, turn.text)) } }
         metrics.record(Stage.TRANSLATION, now() - begin)
         if (phrase.isEmpty()) throw IllegalStateException("Traducción vacía")
         setTranslation(turn.id, phrase)
@@ -520,11 +492,13 @@ class ConversationEngine(
         clearSuggestion()
         val pb = prompts ?: return noModel()
         machine.moveTo(SessionState.GENERATING)
-        generate(pb.correct(turn.text)) { t ->
-            val l = LabeledLines.parse(t)
-            val fixed = LabeledLines.value(l, target.code.uppercase()) ?: return@generate
-            _view.update { it.copy(correction = fixed to LabeledLines.value(l, native.code.uppercase()).orEmpty()) }
-        }
+        val fixed = generate(pb.correct(turn.text)) {}
+        if (fixed.isEmpty()) return
+        val changed = TextTools.compare(fixed, turn.text).filter { !it.recognized }.joinToString(", ") { it.word }
+        // La explicación sale de comparar ambas frases, no del modelo, para no enseñar reglas inventadas.
+        val note = if (TextTools.normalize(fixed) == TextTools.normalize(turn.text)) "Bien dicho: no hace falta cambiar nada." else if (changed.isEmpty()) "Sobraba alguna palabra o el orden era otro." else "Fíjate en: $changed"
+        _view.update { it.copy(correction = fixed to note) }
+        translateOnly(turn, now(), speak = false)
     }
 
     /** Muestra la sugerencia lista y la reproduce si el nivel de ayuda incluye la frase completa. */
@@ -532,13 +506,19 @@ class ConversationEngine(
         _view.update { it.copy(suggestion = s, suggestionComplete = true) }
         lastSpoken = s.text to s.meaning
         metrics.record(Stage.END_TO_END, now() - startedAt)
-        if (config.autoSpeak && !s.hasSlot && (forced || config.assist == AssistLevel.FULL)) say(s.text, s.meaning, target, startedAt)
+        if (config.autoSpeak && !s.hasSlot && !s.choice && (forced || config.assist == AssistLevel.FULL)) say(s.text, s.meaning, target, startedAt)
     }
 
-    private suspend fun generate(r: LlmRequest, onText: (String) -> Unit) {
-        val stats = requireNotNull(llm).generate(r, onText)
+    /** Devuelve el texto final; [onText] recibe cada avance. */
+    private suspend fun generate(r: LlmRequest, onText: (String) -> Unit): String {
+        var last = ""
+        val stats = requireNotNull(llm).generate(r) { raw ->
+            val t = PromptBuilder.output(raw)
+            if (t.isNotEmpty() && t != last) { last = t; onText(t) }
+        }
         metrics.lastTokensPerSecond = stats.tokensPerSecond
         metrics.record(Stage.FIRST_TOKEN, stats.firstTokenMs.toLong())
+        return last
     }
 
     private fun unsupported(reply: String, heard: Turn): List<String> =

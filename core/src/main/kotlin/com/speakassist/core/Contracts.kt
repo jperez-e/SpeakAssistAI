@@ -31,7 +31,10 @@ interface SpeechRecognizer {
 /** Fragmento de un prompt. [trusted] = false impide que el texto se interprete como token de control. */
 data class PromptPart(val text: String, val trusted: Boolean)
 
+enum class LlmTask { TO_NATIVE, TO_TARGET, REPLY, CORRECT }
+
 data class LlmRequest(
+    val task: LlmTask,
     val prefix: List<PromptPart>,
     val rest: List<PromptPart>,
     val grammar: String,

@@ -48,4 +48,26 @@ object PersonalTopics {
             Suggestion("I'm sorry, I can't.", "Lo siento, no puedo.", Suggestion.Style.DECLINE, requiresDecision = true),
         )
     }
+
+    private class YesNo(question: String, val yes: String, val si: String, val no: String, val nope: String) { val question = Regex(question) }
+
+    private const val LEAD = "^(so |and |but |well |ok |okay |oh )*"
+    private val yesNo = listOf(
+        YesNo(LEAD + "do you (?!know what|think|mind|want|understand)", "Yes, I do.", "Sí.", "No, I don't.", "No."),
+        YesNo(LEAD + "are you ", "Yes, I am.", "Sí.", "No, I'm not.", "No."),
+        YesNo(LEAD + "did you ", "Yes, I did.", "Sí.", "No, I didn't.", "No."),
+        YesNo(LEAD + "have you ", "Yes, I have.", "Sí.", "No, I haven't.", "No."),
+        YesNo(LEAD + "were you ", "Yes, I was.", "Sí.", "No, I wasn't.", "No."),
+    )
+
+    /** Preguntas de sí o no sobre el usuario que el perfil no responde: ambas opciones, para que elija. */
+    fun yesOrNo(heard: String, facts: List<String>): List<Suggestion>? {
+        val q = yesNo.firstOrNull { it.question.containsMatchIn(TextTools.normalize(heard)) } ?: return null
+        val known = facts.flatMap { TextTools.words(it) }.toSet()
+        if (TextTools.keywords(heard, 20).any { it in known }) return null
+        return listOf(
+            Suggestion(q.yes, q.si, Suggestion.Style.ACCEPT, choice = true),
+            Suggestion(q.no, q.nope, Suggestion.Style.DECLINE, choice = true),
+        )
+    }
 }

@@ -49,12 +49,12 @@ class EngineTest {
         }
     }
 
-    private class FakeLlm(val output: (LlmRequest) -> String = { REPLY }) : LanguageModel {
+    private class FakeLlm(val output: (LlmRequest) -> String = ::answer) : LanguageModel {
         override val template = ChatTemplate.CHATML
         val requests = ArrayList<LlmRequest>(); var cancelled = 0; var stepMs = 5L
         override suspend fun generate(request: LlmRequest, onText: (String) -> Unit): LlmStats {
             requests += request
-            val o = if ("SHORT" in request.grammar) "SHORT EN: A.\nSHORT ES: B.\nPROFESSIONAL EN: C.\nPROFESSIONAL ES: D.\n" else output(request)
+            val o = output(request)
             try { for (i in 1..o.length) { delay(stepMs); onText(o.take(i)) } } catch (e: kotlinx.coroutines.CancellationException) { cancelled++; throw e }
             return LlmStats(10, 5, 1.0, 1.0, o.length, 100.0, LlmStats.Stop.END)
         }
@@ -112,7 +112,7 @@ class EngineTest {
         engineTest({ rig(FakeAsr("Is the office far from here?" to Language.EN, "I work in IT support" to Language.EN), listener = object : SessionListener { override fun onPhrasePracticed(text: String, meaning: String) { practiced += text } }) }) { r ->
             r.engine.start(); r.mic.say(); r.mic.silence(100); advanceTimeBy(6_000)
             r.mic.say(); r.mic.silence(50); advanceTimeBy(5_000)
-            assertEquals(1, r.llm!!.requests.size)
+            assertEquals(1, r.llm!!.requests.count { it.task == LlmTask.REPLY })
             assertEquals(Speaker.USER, r.v.turns.last().speaker)
             assertEquals(listOf("I work in IT support."), practiced)
         }
@@ -120,7 +120,7 @@ class EngineTest {
 
     @Test fun `una intervención nueva cancela la sugerencia obsoleta`() {
         val llm = FakeLlm().apply { stepMs = 100 }
-        engineTest({ rig(FakeAsr("Is the office far from here?" to Language.EN, "Actually, do you like football?" to Language.EN), llm) }) { r ->
+        engineTest({ rig(FakeAsr("Is the office far from here?" to Language.EN, "Actually, what is the best team?" to Language.EN), llm) }) { r ->
             r.engine.start(); r.mic.say(); r.mic.say(); r.mic.silence(400); advanceTimeBy(12_000)
             assertEquals(1, r.llm!!.cancelled); assertEquals(1L, r.metrics.cancelledSuggestions)
             assertEquals(1, r.tts.spoken.size)
@@ -177,25 +177,25 @@ class EngineTest {
     }
 
     @Test fun `una pregunta delicada no la contesta la app`() {
-        val llm = FakeLlm { "ES: ¿Firma este contrato?\n" }
+        val llm = FakeLlm { "¿Firma este contrato?" }
         engineTest({ rig(FakeAsr("Will you sign this contract?" to Language.EN), llm) }) { r ->
             r.engine.start(); r.mic.say(); r.mic.silence(200); advanceTimeBy(5_000)
             assertTrue(r.v.suggestion!!.requiresDecision)
-            assertFalse("MY EN" in llm.requests.single().grammar)
+            assertFalse(llm.requests.single().task == LlmTask.REPLY)
         }
     }
 
     @Test fun `un dato personal que falta se deja en blanco en vez de inventarlo`() {
-        val llm = FakeLlm { "ES: ¿De dónde eres?\n" }
+        val llm = FakeLlm { "¿De dónde eres?" }
         engineTest({ rig(FakeAsr("Where are you from?" to Language.EN), llm) }) { r ->
             r.engine.start(); r.mic.say(); r.mic.silence(200); advanceTimeBy(5_000)
             assertEquals("I'm from ___.", r.v.suggestion!!.text); assertEquals("¿De dónde eres?", r.v.turns.single().translation)
-            assertTrue(llm.requests.none { "MY EN" in it.grammar }); assertTrue(r.tts.spoken.isEmpty())
+            assertTrue(llm.requests.none { it.task == LlmTask.REPLY }); assertTrue(r.tts.spoken.isEmpty())
         }
     }
 
     @Test fun `una invitación ofrece aceptar o rechazar sin decidir`() {
-        val llm = FakeLlm { "ES: ¿Puedes venir a mi fiesta?\n" }
+        val llm = FakeLlm { "¿Puedes venir a mi fiesta?" }
         engineTest({ rig(FakeAsr("Can you come to my party on Saturday?" to Language.EN), llm) }) { r ->
             r.engine.start(); r.mic.say(); r.mic.silence(200); advanceTimeBy(5_000)
             assertTrue(r.v.suggestion!!.requiresDecision)
@@ -203,8 +203,18 @@ class EngineTest {
         }
     }
 
+    @Test fun `una pregunta de sí o no sobre mí muestra ambas opciones sin leer ninguna`() = engineTest({ rig(FakeAsr("Do you like football?" to Language.EN)) }) { r ->
+        r.engine.start(); r.mic.say(); r.mic.silence(200); advanceTimeBy(5_000)
+        assertEquals("Yes, I do.", r.v.suggestion!!.text); assertEquals("No, I don't.", r.v.alternatives.single().text); assertTrue(r.tts.spoken.isEmpty())
+    }
+
+    @Test fun `en aprendizaje corrige lo que digo yo`() = engineTest({ rig(FakeAsr("Yesterday I go to the store" to Language.EN), config = SessionConfig(mode = SessionMode.LEARNING, partialTranscripts = false)) }) { r ->
+        r.engine.start(); r.engine.markNextAsUser(true); r.mic.say(); r.mic.silence(200); advanceTimeBy(5_000)
+        assertEquals("Yesterday I went to the store." to "Fíjate en: went", r.v.correction); assertFalse(r.v.nextIsUser); assertNull(r.v.suggestion)
+    }
+
     @Test fun `hablar en español en copiloto produce la frase en inglés`() {
-        val llm = FakeLlm { "EN: I need help with my computer.\n" }
+        val llm = FakeLlm { "I need help with my computer." }
         engineTest({ rig(FakeAsr("Necesito ayuda con mi computadora" to Language.ES), llm) }) { r ->
             r.engine.start(); r.mic.say(); r.mic.silence(200); advanceTimeBy(5_000)
             assertEquals("I need help with my computer.", r.v.suggestion!!.text); assertEquals(Speaker.USER, r.v.turns.single().speaker)
@@ -213,7 +223,7 @@ class EngineTest {
     }
 
     @Test fun `el intérprete lee la traducción y no sugiere`() {
-        val llm = FakeLlm { "ES: Mi impresora no funciona.\n" }
+        val llm = FakeLlm { "Mi impresora no funciona." }
         engineTest({ rig(FakeAsr("My printer is not working" to Language.EN), llm, config = SessionConfig(mode = SessionMode.INTERPRETER, partialTranscripts = false)) }) { r ->
             r.engine.start(); r.mic.say(); r.mic.silence(200); advanceTimeBy(4_000)
             assertNull(r.v.suggestion); assertEquals(listOf("Mi impresora no funciona."), r.tts.spoken)
@@ -244,11 +254,11 @@ class EngineTest {
         r.engine.requestSuggestion(); advanceTimeBy(2_000); assertEquals("I work in IT support.", r.v.suggestion!!.text)
     }
 
-    @Test fun `mantiene contexto acotado y ofrece alternativas`() = engineTest({ rig(FakeAsr("Do you like football?" to Language.EN, "Which team is your favorite?" to Language.EN), config = SessionConfig(partialTranscripts = false)) }) { r ->
+    @Test fun `mantiene contexto acotado y ofrece alternativas`() = engineTest({ rig(FakeAsr("This office is quite big" to Language.EN, "Which team is your favorite?" to Language.EN), config = SessionConfig(partialTranscripts = false)) }) { r ->
         r.engine.start(); r.mic.say(); r.mic.silence(150); advanceTimeBy(8_000)
         assertEquals(listOf(Suggestion.Style.SHORT, Suggestion.Style.PROFESSIONAL), r.v.alternatives.map { it.style })
         r.mic.say(); r.mic.silence(50); advanceTimeBy(3_000)
-        assertTrue(r.llm!!.requests.last { "MY EN" in it.grammar }.rest.any { "THEM: <<Do you like football?>>" in it.text })
+        assertTrue(r.llm!!.requests.last { it.task == LlmTask.REPLY }.rest.any { it.text == "This office is quite big" })
     }
 
     @Test fun `sesión simulada de 60 minutos sin acumular turnos ni tareas`() {
@@ -261,5 +271,15 @@ class EngineTest {
         }
     }
 
-    private companion object { const val REPLY = "ES: ¿A qué te dedicas?\nMY EN: I work in IT support.\nMY ES: Trabajo en soporte técnico.\n" }
+    private companion object {
+        fun answer(r: LlmRequest): String {
+            val last = r.rest.last { !it.trusted }.text
+            return when (r.task) {
+                LlmTask.REPLY -> if ("two to four" in last) "Support." else if ("professional" in last) "I provide technical support." else "I work in IT support."
+                LlmTask.TO_NATIVE -> if ("I work in IT" in last) "Trabajo en soporte técnico." else "¿A qué te dedicas?"
+                LlmTask.TO_TARGET -> "I need help with my computer."
+                LlmTask.CORRECT -> "Yesterday I went to the store."
+            }
+        }
+    }
 }

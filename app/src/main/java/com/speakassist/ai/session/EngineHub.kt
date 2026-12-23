@@ -67,7 +67,7 @@ class EngineHub(private val context: Context, private val store: ModelStore) {
                 llm?.second?.let {
                     it.setThreads(threads, threads)
                     status.value = "Preparando el modelo"
-                    it.warmUp(PromptBuilder(it.template, s.profile, context(s)).translate("hello", s.profile.target))
+                    PromptBuilder(it.template, s.profile, context(s)).warmUps(s.mode).forEach { r -> it.warmUp(r) }
                 }
             }
             status.value = "Listo"

@@ -17,7 +17,7 @@ import com.speakassist.core.AudioSource
 import com.speakassist.core.ConversationEngine
 import com.speakassist.core.Csv
 import com.speakassist.core.FRAME
-import com.speakassist.core.LabeledLines
+import com.speakassist.core.FactGuard
 import com.speakassist.core.Language
 import com.speakassist.core.LanguageModel
 import com.speakassist.core.LlmStats
@@ -116,7 +116,7 @@ class Diagnostics(private val app: App) {
         test("mic", "Captura del micrófono (2 s)") {
             if (!app.probe.granted(Manifest.permission.RECORD_AUDIO)) throw Skip("Sin permiso")
             var route = ""
-            val frames = withTimeout(10_000) { app.mic.frames().take(62).toList().also { app.mic.status.value?.let { route = "${it.device}, ${it.sampleRate} Hz, efectos: ${it.effects.size}" } } }
+            val frames = withTimeout(10_000) { app.mic.frames().take(62).toList().also { app.mic.status.value?.let { route = "${typeOnly(it.device)}, ${it.sampleRate} Hz, efectos: ${it.effects.size}" } } }
             val all = frames.flatMap { it.asIterable() }
             check(all.any { it != 0f }) { "El sistema entregó solo silencio digital" }
             val rms = sqrt(all.sumOf { (it * it).toDouble() } / all.size)
@@ -162,15 +162,14 @@ class Diagnostics(private val app: App) {
         test("translate", "Traducción inglés → español") {
             val pb = PromptBuilder(llm().template, sample, null)
             val (text, stats) = run(llm(), pb.translate(Q_EN, Language.EN))
-            val es = LabeledLines.value(LabeledLines.parse(text), "ES").orEmpty()
+            val es = text
             check(Regex("dedic|trabaj|vida|profesi|ocupaci", RegexOption.IGNORE_CASE).containsMatchIn(es)) { "Traducción inesperada: $es" }
             "$es (${"%.1f".format(stats.tokensPerSecond)} tokens/s)"
         }
         test("reply", "Respuesta con información autorizada") {
             val pb = PromptBuilder(llm().template, sample, null)
-            val (text, stats) = run(llm(), pb.reply(Q_EN, emptyList()))
-            val r = LabeledLines.value(LabeledLines.parse(text), "MY EN").orEmpty()
-            check(r.isNotEmpty() && LabeledLines.value(LabeledLines.parse(text), "MY ES") != null) { "Formato incompleto" }
+            val (r, stats) = run(llm(), pb.reply(Q_EN, emptyList()))
+            check(r.isNotEmpty() && FactGuard.unsupported(r, sample.factList() + Q_EN).isEmpty()) { "Respuesta no válida: $r" }
             "$r (primer token ${stats.firstTokenMs.toLong()} ms)"
         }
         test("cancel", "Cancelación durante la inferencia") {
@@ -187,7 +186,7 @@ class Diagnostics(private val app: App) {
         test("output", "Reproducción privada por auriculares") {
             if (app.router.privateOutput() == null) throw Skip("No hay auriculares conectados")
             when (val r = app.speech.speak("This is a test.", Language.EN)) {
-                is SpeakResult.Played -> "Sonó por: ${app.speech.lastRoute}. Primer audio ${r.firstAudioMs} ms"
+                is SpeakResult.Played -> "Sonó por: ${typeOnly(app.speech.lastRoute)}. Primer audio ${r.firstAudioMs} ms"
                 is SpeakResult.Unavailable -> error(r.reason)
                 SpeakResult.NoPrivateOutput -> error("El sistema no enrutó el audio a los auriculares")
             }
@@ -226,7 +225,7 @@ class Diagnostics(private val app: App) {
 
     private suspend fun run(m: LanguageModel, r: com.speakassist.core.LlmRequest): Pair<String, LlmStats> {
         var text = ""
-        val stats = m.generate(r) { text = it }
+        val stats = m.generate(r) { text = PromptBuilder.output(it) }
         return text to stats
     }
 
@@ -307,11 +306,11 @@ class Diagnostics(private val app: App) {
                     for ((i, th) in sweeps.withIndex()) {
                         l.setThreads(th, th)
                         val w = System.nanoTime()
-                        if (i == 0) { l.warmUp(pb.reply(Q_EN, history)); row("Lenguaje", m.id, th, "calentamiento del prefijo", (System.nanoTime() - w) / 1e6, "ms") }
-                        val r = List(3) { val b = System.nanoTime(); val s = run(l, pb.reply(Q_EN, history)).second; s to (System.nanoTime() - b) / 1e6 }.sortedBy { it.second }[1]
-                        row("Lenguaje", m.id, th, "primer token", r.first.firstTokenMs, "ms")
+                        if (i == 0) { pb.warmUps(SessionMode.COPILOT).forEach { r -> l.warmUp(r) }; row("Lenguaje", m.id, th, "calentamiento de 3 prefijos", (System.nanoTime() - w) / 1e6, "ms") }
+                        val r = List(3) { val b = System.nanoTime(); run(l, pb.translate(Q_EN, Language.EN)); val s = run(l, pb.reply(Q_EN, history)).second; s to (System.nanoTime() - b) / 1e6 }.sortedBy { it.second }[1]
+                        row("Lenguaje", m.id, th, "primer token de la respuesta", r.first.firstTokenMs, "ms")
                         row("Lenguaje", m.id, th, "generación", r.first.tokensPerSecond, "tokens/s")
-                        row("Lenguaje", m.id, th, "traducción + respuesta completas", r.second, "ms")
+                        row("Lenguaje", m.id, th, "traducción + respuesta", r.second, "ms")
                         row("Lenguaje", m.id, th, "evaluación del texto nuevo", (r.first.promptTokens - r.first.cachedTokens) * 1000.0 / r.first.promptMs.coerceAtLeast(1.0), "tokens/s")
                     }
                 }
@@ -351,7 +350,7 @@ class Diagnostics(private val app: App) {
         val v = app.probe.vitals(); val d = app.router.devices.value; val s = app.settings.current
         val device = DeviceExport(
             at, version, app.probe.facts(), app.probe.permissions(), v.availMb, v.totalMb, v.pssMb, v.batteryPct, v.batteryTempC, DeviceProbe.thermalName(v.thermal), v.headroom,
-            d.inputs.map { it.typeName }, d.outputs.map { it.typeName }, d.privateOutput?.typeName, app.speech.lastRoute?.substringBefore(" ·"), app.speech.engineName(),
+            d.inputs.map { it.typeName }, d.outputs.map { it.typeName }, d.privateOutput?.typeName, typeOnly(app.speech.lastRoute), app.speech.engineName(),
             app.speech.offlineVoices(Language.EN).size, app.speech.offlineVoices(Language.ES).size, runCatching { NativeLib.systemInfo(app) }.getOrElse { "Error: ${it.message}" }, app.hub.status.value,
             app.models.status.value.mapValues { it.value.javaClass.simpleName },
             mapOf("modo" to s.mode.name, "micrófono" to s.mic.name, "rendimiento" to s.performance.name, "voz" to s.speechModel, "lenguaje" to s.languageModel, "hilos" to "${Cpu.threads(s.performance)}"),
@@ -394,6 +393,8 @@ class Diagnostics(private val app: App) {
         const val Q_EN = "What do you do for a living?"
         const val Q_ES = "¿Dónde está la estación de tren más cercana?"
         private val TEXT_TESTS = setOf("translate", "reply", "native", "mic", "output")
+        /** El nombre de un dispositivo Bluetooth suele incluir el de su dueño: a los resultados exportables solo llega el tipo. */
+        fun typeOnly(route: String?): String? = route?.substringBefore(" ·")
         fun routeName(d: com.speakassist.ai.audio.DeviceLabel?) = d?.let { "${it.typeName} · ${it.name}" } ?: "Ninguna"
     }
 }
