@@ -42,23 +42,26 @@ object UtteranceClassifier {
         "i can (help|send|call|come|pay|fix|bring|do (it|that)|meet|give|buy)|see you (there|then|tomorrow|tonight|on)|i'd love to|sure|of course|no problem|deal)\\b")
 
     /** Respuestas generadas que comprometen al usuario: se muestran, pero no se leen hasta que él las elija. */
-    fun commits(reply: String): Boolean = commitment.containsMatchIn(TextTools.normalize(reply))
+    fun commits(reply: String, language: Language = Language.EN): Boolean =
+        (LanguagePack.of(language)?.commitment ?: commitment).containsMatchIn(TextTools.normalize(reply))
 
     /** Preguntas en las que la app nunca debe contestar por el usuario. */
-    fun requiresDecision(text: String): Boolean = sensitive.containsMatchIn(TextTools.normalize(text))
+    fun requiresDecision(text: String, language: Language = Language.EN): Boolean =
+        (LanguagePack.of(language)?.sensitive ?: sensitive).containsMatchIn(TextTools.normalize(text))
 }
 
-/** Comprobación determinista de datos inventados en una respuesta en inglés. */
+/** Comprobación determinista de datos inventados en una respuesta. */
 object FactGuard {
     private val allowed = setOf("i", "i'm", "i've", "i'll", "i'd", "english", "spanish", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 
     /** Cifras y nombres propios de [reply] que no aparecen en [known] (conversación + datos autorizados). */
-    fun unsupported(reply: String, known: List<String>): List<String> {
+    fun unsupported(reply: String, known: List<String>, language: Language = Language.EN): List<String> {
         val vocabulary = known.flatMap { TextTools.words(it) }.toSet()
         val out = LinkedHashSet<String>()
         Regex("\\d[\\d.,:]*").findAll(reply).map { it.value.trimEnd('.', ',', ':') }.forEach { num ->
             if (TextTools.words(num).any { it !in vocabulary }) out.add(num)
         }
+        if (LanguagePack.of(language)?.capitalsMarkNames == false) return out.toList()
         reply.split(Regex("(?<=[.!?])\\s+")).forEach { sentence ->
             sentence.split(Regex("\\s+")).drop(1).forEach { w ->
                 val token = w.trim { !it.isLetterOrDigit() }

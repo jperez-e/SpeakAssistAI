@@ -46,6 +46,9 @@ import com.speakassist.ai.diag.ManualCheck
 import com.speakassist.ai.diag.Outcome
 import com.speakassist.ai.models.ModelStatus
 import com.speakassist.core.EmergencyPhrases
+import androidx.compose.runtime.key
+import com.speakassist.ai.data.voice
+import com.speakassist.ai.data.withVoice
 import com.speakassist.core.Formality
 import com.speakassist.core.Language
 import com.speakassist.core.ModelCatalog
@@ -133,8 +136,8 @@ fun SettingsScreen(app: App, nav: @Composable () -> Unit, go: (Screen) -> Unit) 
         }) { Text("Rellenar con un perfil de ejemplo") }
 
         Section("Idiomas")
-        Choice("Mi idioma", s.profile.native, Language.entries, { it.label }) { l -> profile { it.copy(native = l, target = Language.entries.first { o -> o != l }) }; app.settings.update { it.copy(fixedLanguage = null) } }
-        Text("Idioma que aprendo: ${s.profile.target.label}")
+        Choice("Idioma que traduzco y aprendo", s.profile.target, Language.entries.filter { it != s.profile.native }, { it.label }) { l -> profile { it.copy(target = l) }; app.settings.update { it.copy(fixedLanguage = null) } }
+        Choice("Mi idioma", s.profile.native, listOf(Language.ES, Language.EN), { it.label }) { l -> profile { it.copy(native = l, target = if (it.target == l) it.native else it.target) }; app.settings.update { it.copy(fixedLanguage = null) } }
         Choice("Tono de las respuestas", s.profile.formality, Formality.entries, { it.label }) { f -> profile { it.copy(formality = f) } }
         Toggle("Proponer alternativas", "Respuesta corta y profesional además de la natural", s.alternatives) { v -> app.settings.update { it.copy(alternatives = v) } }
 
@@ -144,9 +147,8 @@ fun SettingsScreen(app: App, nav: @Composable () -> Unit, go: (Screen) -> Unit) 
         var rate by remember { mutableFloatStateOf(s.speechRate) }
         Text("Velocidad: ${"%.2f".format(rate)}×")
         Slider(rate, { rate = it }, valueRange = 0.5f..1.3f, steps = 15, onValueChangeFinished = { app.settings.update { it.copy(speechRate = rate) } })
-        Choice("Acento inglés", s.accent, Accent.entries, { it.label }) { a -> app.settings.update { it.copy(accent = a, voiceEn = null) } }
-        Voices(app, Language.EN, s.voiceEn) { v -> app.settings.update { it.copy(voiceEn = v) } }
-        Voices(app, Language.ES, s.voiceEs) { v -> app.settings.update { it.copy(voiceEs = v) } }
+        if (Language.EN in setOf(s.profile.native, s.profile.target)) Choice("Acento inglés", s.accent, Accent.entries, { it.label }) { a -> app.settings.update { it.copy(accent = a, voiceEn = null) } }
+        listOf(s.profile.target, s.profile.native).forEach { l -> key(l) { Voices(app, l, s.voice(l)) { v -> app.settings.update { it.withVoice(l, v) } } } }
         OutlinedButton({ try { ctx.startActivity(Intent("com.android.settings.TTS_SETTINGS")) } catch (_: ActivityNotFoundException) { ttsMissing = true } }) { Text("Instalar voces en Android") }
         if (ttsMissing) Note("Abre Ajustes de Android y busca «texto a voz».")
 
@@ -194,15 +196,16 @@ private fun Voices(app: App, l: Language, selected: String?, onChange: (String?)
 fun Emergency(app: App, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val s by app.settings.settings.collectAsStateWithLifecycle()
+    val l = s.profile.target.takeIf { it != Language.ES } ?: Language.EN
     var big by rememberSaveable { mutableStateOf<String?>(null) }
     var note by rememberSaveable { mutableStateOf<String?>(null) }
     Page("Frases de emergencia", onBack) {
-        Note("Toca una frase para mostrarla en grande. Funcionan sin modelos ni conexión.")
+        Note("En ${l.label.lowercase()}. Toca una frase para mostrarla en grande. Funcionan sin modelos ni conexión.")
         big?.let { t ->
             Panel {
                 Text(t, style = MaterialTheme.typography.headlineMedium)
                 Button({ scope.launch {
-                    note = when (val r = runCatching { app.speech.speak(t, Language.EN) }.getOrNull()) { is SpeakResult.Played -> null; is SpeakResult.Unavailable -> r.reason; SpeakResult.NoPrivateOutput -> "Conecta auriculares o activa el altavoz aquí abajo."; null -> "No se pudo reproducir la voz." }
+                    note = when (val r = runCatching { app.speech.speak(t, l) }.getOrNull()) { is SpeakResult.Played -> null; is SpeakResult.Unavailable -> r.reason; SpeakResult.NoPrivateOutput -> "Conecta auriculares o activa el altavoz aquí abajo."; null -> "No se pudo reproducir la voz." }
                 } }) { Text("Reproducir") }
                 note?.let { Note(it) }
                 Toggle("Permitir el altavoz", "Para que la otra persona la oiga", s.allowSpeaker) { v -> app.settings.update { it.copy(allowSpeaker = v) } }
@@ -210,7 +213,7 @@ fun Emergency(app: App, onBack: () -> Unit) {
         }
         EmergencyPhrases.categories.forEach { c ->
             Section(c.title)
-            c.phrases.forEach { p -> TextButton({ big = p.en; note = null }, Modifier.fillMaxWidth()) { Column(Modifier.fillMaxWidth()) { Text(p.es, style = MaterialTheme.typography.bodyLarge); Note(p.en) } } }
+            c.phrases.forEach { p -> TextButton({ big = p.text(l); note = null }, Modifier.fillMaxWidth()) { Column(Modifier.fillMaxWidth()) { Text(p.meaning(l), style = MaterialTheme.typography.bodyLarge); Note(p.text(l)) } } }
         }
     }
 }

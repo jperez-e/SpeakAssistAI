@@ -144,7 +144,7 @@ class Diagnostics(private val app: App) {
         }
         return when (c) {
             Component.MIC -> captureTest().also { delay(300); check(app.router.manager.activeRecordingConfigurations.isEmpty()) { "El micrófono no se cerró al terminar" } }
-            Component.TTS -> "Inglés: ${voice(Q_EN, Language.EN)}. Español: ${voice(Q_ES, Language.ES)}"
+            Component.TTS -> (listOf(Language.EN to Q_EN, Language.ES to Q_ES) + s.profile.target.let { l -> SAMPLES[l]?.let { listOf(l to it.first) }.orEmpty() }).map { (l, t) -> "${l.label}: ${voice(t, l)}" }.joinToString(". ")
             Component.BLUETOOTH -> bluetooth()
             Component.NATIVE -> withContext(Dispatchers.IO) { EngineClient.info(app) }
             Component.WHISPER -> {
@@ -248,6 +248,16 @@ class Diagnostics(private val app: App) {
         test("asr_en", "Reconocimiento en inglés con idioma automático") { recognize(need().asr, Q_EN, Language.EN) }
         test("asr_es", "Reconocimiento en español con idioma automático") { recognize(need().asr, Q_ES, Language.ES) }
         test("translate", "Traducción inglés → español") { translation(llm()) }
+        s.profile.target.takeIf { it in SAMPLES }?.let { l ->
+            val (text, expected) = SAMPLES.getValue(l)
+            val name = l.label.lowercase()
+            test("tts_target", "Síntesis de voz sin conexión en $name") { voice(text, l) }
+            test("asr_target", "Reconocimiento en $name frente a español") { recognize(need().asr, text, l) }
+            test("translate_target", "Traducción $name → español") {
+                val (es, _) = run(llm(), PromptBuilder(llm().template, sample.copy(target = l), null).translate(text, l))
+                check(expected.containsMatchIn(es)) { "Traducción inesperada: $es" }; es
+            }
+        }
         test("reply", "Respuesta con información autorizada") { reply(llm()) }
         test("cancel", "Cancelación durante la inferencia") {
             val pb = PromptBuilder(llm().template, sample, null)
@@ -294,7 +304,8 @@ class Diagnostics(private val app: App) {
     }
 
     private suspend fun recognize(asr: WhisperRecognizer, text: String, l: Language): String {
-        val t = asr.transcribe(synth(text, l), null)
+        val other = if (l == Language.ES) app.settings.current.profile.target.takeIf { it != l } ?: Language.EN else Language.ES
+        val t = asr.transcribe(synth(text, l), null, candidates = setOf(l, other))
         val wer = TextTools.wordErrorRate(text, t.text)
         check(t.language == l) { "Idioma detectado: ${t.language?.code}" }
         check(wer <= 0.34f) { "Error por palabra ${(wer * 100).toInt()} %: ${t.text}" }
@@ -471,7 +482,13 @@ class Diagnostics(private val app: App) {
     companion object {
         const val Q_EN = "What do you do for a living?"
         const val Q_ES = "¿Dónde está la estación de tren más cercana?"
-        private val TEXT_TESTS = setOf("translate", "reply", "native", "mic", "output")
+        /** Frase de prueba de los demás idiomas y lo que debe aparecer al traducirla. */
+        private val SAMPLES = mapOf(
+            Language.FR to ("Où se trouve la gare la plus proche ?" to Regex("estaci", RegexOption.IGNORE_CASE)),
+            Language.DE to ("Wo ist der nächste Bahnhof?" to Regex("estaci", RegexOption.IGNORE_CASE)),
+            Language.PT to ("Onde fica a estação de trem mais próxima?" to Regex("estaci", RegexOption.IGNORE_CASE)),
+        )
+        private val TEXT_TESTS = setOf("translate", "translate_target", "reply", "native", "mic", "output")
         /** El nombre de un dispositivo Bluetooth suele incluir el de su dueño: a los resultados exportables solo llega el tipo. */
         fun typeOnly(route: String?): String? = route?.substringBefore(" ·")
         fun routeName(d: com.speakassist.ai.audio.DeviceLabel?) = d?.let { "${it.typeName} · ${it.name}" } ?: "Ninguna"

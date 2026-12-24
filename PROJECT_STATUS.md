@@ -1,13 +1,13 @@
 # Estado del proyecto
 
-24-12-2026 · versión 0.1.2-preview · **la 0.1.0 funciona en el teléfono tras actualizar HyperOS, con dos fallos corregidos en la 0.1.2, aún sin probar en él**
+24-12-2026 · versión 0.2.0-preview · **añade francés, alemán y portugués; ni la 0.1.2 ni la 0.2.0 se han confirmado en el teléfono**
 
 ## Dónde está
-- APK de prueba ARM64: `dist/SpeakAssist-AI-0.1.2-preview.apk` (no se versiona; se genera con `scripts/build.ps1`).
+- APK de prueba ARM64: `dist/SpeakAssist-AI-0.2.0-preview.apk` (no se versiona; se genera con `scripts/build.ps1`).
 - Todo el alcance de la primera versión está implementado. Detalle de lo verificado en `TEST_REPORT.md` y de lo que falta en `TASKS.md`.
-- Repositorio público en GitHub, con la 0.1.0 y la 0.1.2 en Releases como versiones de prueba; pedir permiso antes de subir cambios.
+- Repositorio público en GitHub, con la 0.1.0 y la 0.1.2 en Releases como versiones de prueba. La 0.2.0 no se ha subido; pedir permiso antes de subir cambios.
 
-- Símbolos nativos para interpretar volcados: `dist/simbolos-0.1.0`, `dist/simbolos-0.1.1` y `dist/simbolos-0.1.2` (no se versionan; conservar para interpretar cierres futuros).
+- Símbolos nativos para interpretar volcados: `dist/simbolos-0.1.0`, `dist/simbolos-0.1.1`, `dist/simbolos-0.1.2` y `dist/simbolos-0.2.0` (no se versionan; conservar para interpretar cierres futuros).
 
 ## Cierre en el POCO X7 Pro: ya no ocurre con HyperOS 4.0.2.0
 - Hecho: la 0.1.0 se cierra en «Inicializando» y en «Ejecutar pruebas». Lo común a ambos es la capa nativa.

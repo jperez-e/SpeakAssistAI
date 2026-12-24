@@ -42,6 +42,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.speakassist.ai.App
+import com.speakassist.core.EmergencyPhrases
 import com.speakassist.core.Recall
 import com.speakassist.core.Srs
 import kotlinx.coroutines.Dispatchers
@@ -73,17 +74,17 @@ fun Learn(app: App, nav: @Composable () -> Unit) {
 }
 
 @Composable
-private fun <T> dbValue(app: App, initial: T, load: () -> T): T {
+private fun <T> dbValue(app: App, initial: T, key: Any? = null, load: () -> T): T {
     val version by app.db.version.collectAsStateWithLifecycle()
-    val v by produceState(initial, version) { value = withContext(Dispatchers.IO) { load() } }
+    val v by produceState(initial, version, key) { value = withContext(Dispatchers.IO) { load() } }
     return v
 }
 
 @Composable
 private fun Review(app: App) {
-    val due = dbValue(app, null) { app.db.due() }
-    val scope = rememberCoroutineScope()
     val s by app.settings.settings.collectAsStateWithLifecycle()
+    val due = dbValue(app, null, s.profile.target) { app.db.due(language = s.profile.target) }
+    val scope = rememberCoroutineScope()
     val recent = dbValue(app, emptyList()) { app.db.recentRecalls() }
     val next = Srs.suggestLevel(s.assist, recent)
     if (next != s.assist) Panel {
@@ -97,7 +98,7 @@ private fun Review(app: App) {
     var shown by rememberSaveable(p.id, p.srs.dueAt) { mutableStateOf(false) }
     Note("Quedan ${due.size}")
     Panel {
-        Text("¿Cómo lo dices en inglés?", style = MaterialTheme.typography.labelLarge)
+        Text("¿Cómo lo dices en ${s.profile.target.label.lowercase()}?", style = MaterialTheme.typography.labelLarge)
         Text(p.meaning.ifEmpty { "(sin traducción)" }, style = MaterialTheme.typography.headlineSmall)
         if (shown) { HorizontalDivider(); Text(p.text, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary) }
     }
@@ -117,13 +118,14 @@ private suspend fun speak(app: App, text: String): String? = when (val r = runCa
 @Composable
 private fun Pronounce(app: App) {
     val v by app.practice.view.collectAsStateWithLifecycle()
-    val saved = dbValue(app, emptyList()) { app.db.phrases().take(20) }
-    var target by rememberSaveable { mutableStateOf("Could you speak more slowly, please?") }
+    val language = app.settings.settings.collectAsStateWithLifecycle().value.profile.target
+    val saved = dbValue(app, emptyList(), language) { app.db.phrases(language).take(20) }
+    var target by rememberSaveable(language) { mutableStateOf(EmergencyPhrases.categories[0].phrases[0].text(language)) }
     var note by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { note = if (it) null else "Sin permiso de micrófono no puedo escucharte." }
     LaunchedEffect(target) { app.practice.reset() }
-    OutlinedTextField(target, { target = it.take(160) }, Modifier.fillMaxWidth(), label = { Text("Frase en inglés para practicar") })
+    OutlinedTextField(target, { target = it.take(160) }, Modifier.fillMaxWidth(), label = { Text("Frase en ${language.label.lowercase()} para practicar") })
     OutlinedButton({ scope.launch { note = speak(app, target) } }, Modifier.fillMaxWidth(), enabled = target.isNotBlank()) { Text("Escuchar la frase") }
     fun down() { if (app.probe.granted(Manifest.permission.RECORD_AUDIO)) app.practice.record(target) else ask.launch(Manifest.permission.RECORD_AUDIO) }
     Surface(
@@ -149,16 +151,17 @@ private fun Pronounce(app: App) {
 
 @Composable
 private fun Phrases(app: App, canSave: Boolean) {
-    val list = dbValue(app, emptyList()) { app.db.phrases() }
+    val language = app.settings.settings.collectAsStateWithLifecycle().value.profile.target
+    val list = dbValue(app, emptyList(), language) { app.db.phrases(language) }
     val scope = rememberCoroutineScope()
     var en by rememberSaveable { mutableStateOf("") }; var es by rememberSaveable { mutableStateOf("") }
     if (canSave) Panel {
         Text("Añadir frase", style = MaterialTheme.typography.titleMedium)
-        OutlinedTextField(en, { en = it.take(200) }, Modifier.fillMaxWidth(), label = { Text("Inglés") })
+        OutlinedTextField(en, { en = it.take(200) }, Modifier.fillMaxWidth(), label = { Text(language.label) })
         OutlinedTextField(es, { es = it.take(200) }, Modifier.fillMaxWidth(), label = { Text("Significado") })
-        Button({ val a = en; val b = es; en = ""; es = ""; scope.launch(Dispatchers.IO) { app.db.savePhrase(a, b, false) } }, enabled = en.isNotBlank() && es.isNotBlank()) { Text("Guardar") }
+        Button({ val a = en; val b = es; en = ""; es = ""; scope.launch(Dispatchers.IO) { app.db.savePhrase(a, b, false, language) } }, enabled = en.isNotBlank() && es.isNotBlank()) { Text("Guardar") }
     }
-    if (list.isEmpty()) Note("Aún no hay frases guardadas.")
+    if (list.isEmpty()) Note("Aún no hay frases guardadas en ${language.label.lowercase()}.")
     list.forEach { p ->
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { Text(p.text, style = MaterialTheme.typography.bodyLarge); Note(p.meaning) }

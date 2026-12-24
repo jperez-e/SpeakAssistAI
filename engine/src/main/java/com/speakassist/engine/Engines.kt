@@ -59,13 +59,13 @@ abstract class NativeEngine internal constructor(name: String, protected var han
 class WhisperRecognizer private constructor(h: Long, @Volatile var threads: Int) :
     NativeEngine("whisper", h), SpeechRecognizer {
 
-    override suspend fun transcribe(pcm: FloatArray, language: Language?, prompt: String, partial: Boolean): Transcript {
+    override suspend fun transcribe(pcm: FloatArray, language: Language?, prompt: String, partial: Boolean, candidates: Set<Language>): Transcript {
         val start = System.nanoTime()
         // Whisper rechaza audios de menos de 1 s: se completa con silencio.
         val min = SAMPLE_RATE * 11 / 10
         val audio = if (pcm.size < min) pcm.copyOf(min) else pcm
         val raw = native { h ->
-            EngineClient.asrTranscribe(h, audio, language?.code ?: "auto", threads, audioContext(audio.size), prompt, maxTokens(pcm.size))
+            EngineClient.asrTranscribe(h, audio, language?.code ?: candidates.joinToString(",") { it.code }.ifEmpty { "auto" }, threads, audioContext(audio.size), prompt, maxTokens(pcm.size))
         }
         currentCoroutineContext().ensureActive()
         if (raw == null) throw CancellationException("Reconocimiento cancelado")

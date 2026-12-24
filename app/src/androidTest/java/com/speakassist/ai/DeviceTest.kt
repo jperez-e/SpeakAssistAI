@@ -112,7 +112,8 @@ class DeviceTest {
         val e = checkNotNull(app.hub.acquire(app.settings.current, needLlm = false))
         val victim = com.speakassist.engine.EngineClient.pid
         assertTrue(victim > 0 && victim != android.os.Process.myPid())
-        val call = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launchCatching { e.asr.transcribe(FloatArray(SAMPLE_RATE * 20), Language.EN) }
+        // Varias seguidas: una sola puede terminar mientras Android prepara el volcado y no ver el cierre.
+        val call = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launchCatching { repeat(20) { e.asr.transcribe(FloatArray(SAMPLE_RATE * 20), Language.EN) } }
         withTimeout(10_000) { while (com.speakassist.engine.Journal.unfinished(com.speakassist.engine.Journal.read(app.noBackupFilesDir), victim).none { "Inferencia de Whisper" in it.stage }) kotlinx.coroutines.delay(5) }
         android.os.Process.sendSignal(victim, 11)
         val error = withTimeout(20_000) { call.await() }
@@ -190,5 +191,53 @@ class DeviceTest {
         }
         assertFalse(app.session.running)
         assertTrue(app.session.reports().isNotEmpty())
+    }
+
+    /** Voz y reconocimiento de los idiomas añadidos, eligiendo siempre entre el idioma y el español. */
+    @Test fun reconoceLosIdiomasNuevos() = runBlocking {
+        val model = ModelCatalog.byId(app.settings.current.speechModel)!!
+        assumeTrue(app.models.isInstalled(model))
+        val phrases = mapOf(
+            Language.FR to listOf("Où se trouve la gare la plus proche ?", "Mon ordinateur ne s'allume plus depuis hier matin."),
+            Language.DE to listOf("Wo ist der nächste Bahnhof?", "Mein Computer geht seit gestern Morgen nicht mehr an."),
+            Language.PT to listOf("Onde fica a estação de trem mais próxima?", "Meu computador não liga desde ontem de manhã."),
+        )
+        val problems = mutableListOf<String>()
+        var heard = 0
+        com.speakassist.engine.WhisperRecognizer.load(app, app.models.file(model), 2).use { asr ->
+            for ((l, all) in phrases) {
+                println("IDIOMA $l voces=${app.speech.offlineVoices(l).map { it.locale }.distinct()}")
+                for ((language, text) in all.map { l to it } + (Language.ES to "¿Dónde está la estación de tren más cercana?")) {
+                    val pcm = app.speech.synthesize(text, language)?.to16k() ?: continue
+                    val t = asr.transcribe(pcm, null, candidates = setOf(Language.ES, l))
+                    val wer = com.speakassist.core.TextTools.wordErrorRate(text, t.text)
+                    val fixed = asr.transcribe(pcm, language).processingMs
+                    println("IDIOMA $l dicho=$language detectado=${t.language} error=${(wer * 100).toInt()}% ${t.processingMs}ms (idioma fijo: ${fixed}ms) «${t.text}»")
+                    heard++
+                    if (t.language != language || wer > 0.4f) problems += "$language entre ES y $l: ${t.language} «${t.text}»"
+                }
+            }
+        }
+        assumeTrue("Sin voces instaladas para estos idiomas", heard > 0)
+        assertEquals(emptyList<String>(), problems)
+    }
+
+    /** Una base de datos de la versión 1 conserva sus frases como inglés. */
+    @Test fun elAprendizajeAnteriorSeConserva() {
+        val name = "migracion.db"
+        app.deleteDatabase(name)
+        app.openOrCreateDatabase(name, 0, null).use { db ->
+            db.execSQL("CREATE TABLE phrase(id INTEGER PRIMARY KEY, text TEXT NOT NULL, norm TEXT NOT NULL UNIQUE, meaning TEXT NOT NULL, reps INTEGER NOT NULL DEFAULT 0, interval REAL NOT NULL DEFAULT 0, ease REAL NOT NULL DEFAULT 2.5, due INTEGER NOT NULL DEFAULT 0, lapses INTEGER NOT NULL DEFAULT 0, practiced INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL)")
+            db.execSQL("INSERT INTO phrase(text, norm, meaning, created) VALUES('Hold on.', 'hold on', 'Espera.', 1)")
+            db.version = 1
+        }
+        val db = com.speakassist.ai.data.LearningDb(app, name)
+        try {
+            db.savePhrase("Bis morgen.", "Hasta mañana.", false, Language.DE)
+            assertEquals(listOf("Hold on."), db.phrases(Language.EN).map { it.text })
+            assertEquals(listOf("Bis morgen."), db.phrases(Language.DE).map { it.text })
+            assertEquals(listOf("Hold on."), db.due(language = Language.EN).map { it.text })
+            assertTrue(db.due(language = Language.FR).isEmpty())
+        } finally { db.close(); app.deleteDatabase(name) }
     }
 }

@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import com.speakassist.core.Language
 import com.speakassist.core.Recall
 import com.speakassist.core.Srs
 import com.speakassist.core.SrsState
@@ -20,13 +21,13 @@ data class HistoryItem(val sessionAt: Long, val speaker: String, val text: Strin
 data class Progress(val phrases: Int, val due: Int, val learned: Int, val reviews: Int, val goodRate: Int, val minutes: Long)
 
 /** Aprendizaje local. Quien llama debe comprobar antes la autorización del usuario. */
-class LearningDb(context: Context, name: String? = "learning.db") : SQLiteOpenHelper(context, name, null, 1) {
+class LearningDb(context: Context, name: String? = "learning.db") : SQLiteOpenHelper(context, name, null, 2) {
     private val _version = MutableStateFlow(0)
     /** Cambia con cada escritura para que la interfaz vuelva a consultar. */
     val version: StateFlow<Int> = _version
 
     override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE phrase(id INTEGER PRIMARY KEY, text TEXT NOT NULL, norm TEXT NOT NULL UNIQUE, meaning TEXT NOT NULL, reps INTEGER NOT NULL DEFAULT 0, interval REAL NOT NULL DEFAULT 0, ease REAL NOT NULL DEFAULT 2.5, due INTEGER NOT NULL DEFAULT 0, lapses INTEGER NOT NULL DEFAULT 0, practiced INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE phrase(id INTEGER PRIMARY KEY, text TEXT NOT NULL, norm TEXT NOT NULL UNIQUE, meaning TEXT NOT NULL, reps INTEGER NOT NULL DEFAULT 0, interval REAL NOT NULL DEFAULT 0, ease REAL NOT NULL DEFAULT 2.5, due INTEGER NOT NULL DEFAULT 0, lapses INTEGER NOT NULL DEFAULT 0, practiced INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, language TEXT NOT NULL DEFAULT 'EN')")
         db.execSQL("CREATE TABLE review(id INTEGER PRIMARY KEY, phrase INTEGER NOT NULL REFERENCES phrase(id) ON DELETE CASCADE, at INTEGER NOT NULL, recall TEXT NOT NULL)")
         db.execSQL("CREATE TABLE word(word TEXT PRIMARY KEY, seen INTEGER NOT NULL DEFAULT 0, missed INTEGER NOT NULL DEFAULT 0)")
         db.execSQL("CREATE TABLE practice(id INTEGER PRIMARY KEY, at INTEGER NOT NULL, ms INTEGER NOT NULL)")
@@ -34,17 +35,20 @@ class LearningDb(context: Context, name: String? = "learning.db") : SQLiteOpenHe
     }
 
     override fun onConfigure(db: SQLiteDatabase) { db.setForeignKeyConstraintsEnabled(true) }
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    /** Hasta la versión 1 solo se aprendía inglés: las frases existentes conservan ese idioma. */
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) db.execSQL("ALTER TABLE phrase ADD COLUMN language TEXT NOT NULL DEFAULT 'EN'")
+    }
 
     private fun changed() = _version.update { it + 1 }
 
     /** Guarda la frase o, si ya existe, suma una práctica. */
-    fun savePhrase(text: String, meaning: String, practiced: Boolean) {
+    fun savePhrase(text: String, meaning: String, practiced: Boolean, language: Language = Language.EN) {
         val norm = TextTools.normalize(text)
         if (norm.isEmpty()) return
         writableDatabase.run {
             insertWithOnConflict("phrase", null, ContentValues().apply {
-                put("text", text.trim()); put("norm", norm); put("meaning", meaning.trim()); put("created", System.currentTimeMillis())
+                put("text", text.trim()); put("norm", norm); put("meaning", meaning.trim()); put("created", System.currentTimeMillis()); put("language", language.name)
             }, SQLiteDatabase.CONFLICT_IGNORE)
             if (practiced) execSQL("UPDATE phrase SET practiced = practiced + 1 WHERE norm = ?", arrayOf(norm))
         }
@@ -53,8 +57,9 @@ class LearningDb(context: Context, name: String? = "learning.db") : SQLiteOpenHe
 
     fun deletePhrase(id: Long) { writableDatabase.delete("phrase", "id=?", arrayOf("$id")); changed() }
 
-    fun phrases(): List<Phrase> = query("SELECT * FROM phrase ORDER BY created DESC LIMIT 500") { it.phrase() }
-    fun due(now: Long = System.currentTimeMillis()): List<Phrase> = query("SELECT * FROM phrase WHERE due <= ? ORDER BY due LIMIT 30", "$now") { it.phrase() }
+    fun phrases(language: Language = Language.EN): List<Phrase> = query("SELECT * FROM phrase WHERE language = ? ORDER BY created DESC LIMIT 500", language.name) { it.phrase() }
+    fun due(now: Long = System.currentTimeMillis(), language: Language = Language.EN): List<Phrase> =
+        query("SELECT * FROM phrase WHERE due <= CAST(? AS INTEGER) AND language = ? ORDER BY due LIMIT 30", "$now", language.name) { it.phrase() }
 
     fun review(p: Phrase, r: Recall, now: Long = System.currentTimeMillis()) {
         val s = Srs.review(p.srs, r, now)

@@ -1,5 +1,22 @@
 # Informe de pruebas
 
+## Versión 0.2.0-preview · 24-12-2026
+
+Francés, alemán y portugués. **No se ha probado aún en el teléfono.**
+
+| Comprobación | Dónde | Resultado |
+|---|---|---|
+| Unitarias de `core` (85) y de `app` | JVM | 0 fallos |
+| Reconocer y distinguir del español: 2 frases por idioma y 1 en español, con voces de Google | Emulador Android 16, x86_64, Whisper Base | 9 de 9 en el idioma correcto; de 0 a 12 % de palabras erróneas |
+| Las frases guardadas en versiones anteriores se conservan como inglés | El mismo | Correcta |
+| Suite instrumentada (16) | El mismo | 15 correctas, 1 omitida, 0 fallos |
+| Traducción con los textos y ejemplos de la app | PC, Qwen3.5 2B Q4_0 | Ver `BENCHMARKS.md` |
+
+- **Sin comprobar:** una conversación completa en los idiomas nuevos dentro de la app. La voz se probó en el emulador y la traducción en la PC, por separado.
+- Omitida: `conversacionBilingueConAudio`, por no tener el modelo de lenguaje ni los audios.
+- En una pasada anterior falló `unFalloNativoNoCierraLaAplicacion`: la inferencia terminaba antes de que Android cerrara el proceso. Repetida a solas pasó 4 de 4. La prueba ahora encadena inferencias; sus comprobaciones no han cambiado.
+- Voz sintética y sin ruido: es un caso favorable. En portugués, «trem» se oyó como «3».
+
 ## Versión 0.1.2-preview · 24-12-2026
 
 Motivo: en el POCO X7 Pro la sugerencia tapaba la traducción y apareció «stack size 1035KB». **No se ha probado aún en el teléfono.**

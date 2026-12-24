@@ -25,6 +25,24 @@ Referencia histórica aportada por el usuario: Qwen3-4B en Termux, unos 4,63 tok
 
 Voz sintética y sin ruido: es un caso favorable.
 
+## Francés, alemán y portugués (0.2.0)
+
+Reconocimiento en el emulador con Whisper Base y 2 hilos: de 1,6 a 2,3 s por frase, de los que la mitad son para detectar el idioma. Antes, la primera frase de cada sesión tardaba 8,3 s porque la detección analizaba siempre 30 s de audio.
+
+Traducción con Qwen3.5 2B, frases que no están entre los ejemplos de la app:
+
+| Entrada | Salida | Valoración |
+|---|---|---|
+| Il vous reste 95 euros à payer. | Te quedan 95 euros por pagar. | Bien |
+| Der Zug um 9:30 Uhr fällt aus, Sie müssen den nächsten nehmen. | El tren de las 9:30 está cancelado, debe tomar el siguiente. | Bien |
+| Não se preocupe, não é nada grave. | No te preocupes, no es nada grave. | Bien |
+| Você poderia me enviar o relatório antes de sexta-feira? | ¿Podría enviarte el informe antes del viernes? | **Mal: cambia quién envía a quién** |
+| Je suis tombé en panne sur l'autoroute, vous pouvez venir me chercher ? | Está averiado en la autopista, ¿puedes venir a buscarlo? | **Mal: cambia la persona** |
+| On ferme à 18 h, revenez demain. | Cierran a las 18:00, vuelven mañana. | **Mal: cambia la persona** |
+| Llego el miércoles a las 10:15. (al francés) | Je suis arrivé le mercredi à 10 h 15. | **Mal: lo pone en pasado** |
+| ¿Me puede traer la cuenta, por favor? (al francés) | Pourriez-vous me faire la comptabilité, s'il vous plaît ? | **Mal: «contabilidad»** |
+| No me acuerdo de la contraseña… (al alemán) | …an die Passwort erinnern, und meine Konto wurde gesperrt. | Se entiende; géneros incorrectos |
+
 ## Calidad del modelo de lenguaje (PC, prompts reales de la app)
 
 Qwen3.5 2B, el recomendado:

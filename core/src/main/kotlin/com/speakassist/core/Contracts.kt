@@ -24,8 +24,8 @@ data class Transcript(
 )
 
 interface SpeechRecognizer {
-    /** [language] nulo = detección automática. Cancelable. */
-    suspend fun transcribe(pcm: FloatArray, language: Language?, prompt: String = "", partial: Boolean = false): Transcript
+    /** [language] nulo = detección automática, limitada a [candidates] si no está vacío. Cancelable. */
+    suspend fun transcribe(pcm: FloatArray, language: Language?, prompt: String = "", partial: Boolean = false, candidates: Set<Language> = emptySet()): Transcript
 }
 
 /** Fragmento de un prompt. [trusted] = false impide que el texto se interprete como token de control. */

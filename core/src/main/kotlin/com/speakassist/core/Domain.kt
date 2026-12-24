@@ -2,11 +2,17 @@ package com.speakassist.core
 
 import kotlinx.serialization.Serializable
 
-/** Idiomas admitidos. Para añadir otro basta con ampliar este enum y aportar frases rápidas. */
+/**
+ * Idiomas admitidos. Para añadir otro: ampliar este enum, su [LanguagePack], los ejemplos de traducción y las frases de
+ * emergencia. [voice] es la variante de voz preferida cuando hay varias.
+ */
 @Serializable
-enum class Language(val code: String, val englishName: String, val label: String) {
-    EN("en", "English", "Inglés"),
-    ES("es", "Spanish", "Español");
+enum class Language(val code: String, val englishName: String, val label: String, val voice: String) {
+    EN("en", "English", "Inglés", "en-US"),
+    ES("es", "Spanish", "Español", "es-US"),
+    FR("fr", "French", "Francés", "fr-FR"),
+    DE("de", "German", "Alemán", "de-DE"),
+    PT("pt", "Brazilian Portuguese", "Portugués", "pt-BR");
 
     companion object {
         fun fromCode(code: String?): Language? = entries.firstOrNull { it.code == code }
@@ -98,6 +104,8 @@ data class Turn(
     val language: Language,
     val text: String,
     val translation: String = "",
+    /** Cifras y días de [text] que no aparecen en [translation]. */
+    val doubtful: List<String> = emptyList(),
 )
 
 data class Suggestion(

@@ -3,7 +3,7 @@ package com.speakassist.core
 import java.text.Normalizer
 
 object TextTools {
-    fun normalize(s: String): String = Normalizer.normalize(s.lowercase().replace('’', '\''), Normalizer.Form.NFD)
+    fun normalize(s: String): String = Normalizer.normalize(s.lowercase().replace('’', '\'').replace("ß", "ss").replace("œ", "oe").replace("æ", "ae"), Normalizer.Form.NFD)
         .replace(Regex("\\p{Mn}+"), "")
         .replace(Regex("[^a-z0-9' ]"), " ")
         .replace(Regex("\\s+"), " ").trim()
@@ -58,13 +58,15 @@ object TextTools {
     private val stop = ("i a an the to of in on at is am are was were be it its it's i'm you your my me we our they he she and or but so " +
         "do does did not don't can can't could would will with for that this there have has had just very please").split(' ').toSet()
 
-    fun keywords(s: String, max: Int = 4): List<String> =
-        words(s).filter { it !in stop && it.length > 2 }.distinct().take(max)
+    private fun stopWords(l: Language) = LanguagePack.of(l)?.stop ?: stop
+
+    fun keywords(s: String, max: Int = 4, language: Language = Language.EN): List<String> =
+        words(s).filter { it !in stopWords(language) && it.length > 2 }.distinct().take(max)
 
     /** Pista: deja el arranque de la frase y la inicial de las palabras con contenido. */
-    fun hint(s: String): String = s.split(' ').mapIndexed { i, w ->
+    fun hint(s: String, language: Language = Language.EN): String = s.split(' ').mapIndexed { i, w ->
         val core = words(w).firstOrNull()
-        if (i < 2 || core == null || core in stop) w else w.first() + "_".repeat((w.count { it.isLetter() } - 1).coerceAtLeast(1))
+        if (i < 2 || core == null || core in stopWords(language)) w else w.first() + "_".repeat((w.count { it.isLetter() } - 1).coerceAtLeast(1))
     }.joinToString(" ")
 }
 
@@ -74,6 +76,9 @@ object TranscriptFilter {
         "thank you for watching", "thanks for watching", "subtitulos realizados por la comunidad de amara org",
         "subtitulos por la comunidad de amara org", "you", "suscribete al canal", "gracias por ver el video",
         "please subscribe", "blank audio", "music", "musica", "silence", "applause", "aplausos",
+        "sous titres realises par la communaute d'amara org", "sous titres realises para la communaute d'amara org", "merci d'avoir regarde cette video", "abonnez vous", "musique",
+        "untertitel der amara org community", "untertitel im auftrag des zdf fur funk 2017", "vielen dank furs zuschauen", "vielen dank fur's zuschauen", "musik",
+        "legendas pela comunidade amara org", "legenda adriana zanotto", "obrigado por assistir", "obrigada por assistir", "inscreva se no canal",
     )
 
     fun clean(raw: String): String = collapse(

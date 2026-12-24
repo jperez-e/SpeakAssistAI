@@ -1,6 +1,6 @@
 # SpeakAssist AI
 
-Aplicación Android que escucha una conversación en inglés o español, la transcribe, la traduce y sugiere qué responder por los auriculares. Todo el procesamiento ocurre en el teléfono; Internet solo se usa para descargar los modelos.
+Aplicación Android que escucha una conversación entre el español y otro idioma (inglés; francés, alemán y portugués en prueba), la transcribe, la traduce y sugiere qué responder por los auriculares. Todo el procesamiento ocurre en el teléfono; Internet solo se usa para descargar los modelos.
 
 ## Descargar
 

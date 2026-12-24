@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.speakassist.ai.App
 import com.speakassist.ai.session.SessionService
+import com.speakassist.core.Language
 import com.speakassist.core.AssistLevel
 import com.speakassist.core.CefrLevel
 import com.speakassist.core.ModelCatalog
@@ -138,6 +139,7 @@ private fun Home(app: App, nav: @Composable () -> Unit, go: (Screen) -> Unit) {
         Panel {
             Choice("Modo", s.mode, SessionMode.entries, { it.label }, { it.description }) { m -> app.settings.update { it.copy(mode = m) } }
             if (s.mode == SessionMode.PROFESSIONAL) Choice("Contexto", s.context, ProfessionalContext.entries, { it.label }) { c -> app.settings.update { it.copy(context = c) } }
+            Choice("Conversación en", s.profile.target, Language.entries.filter { it != s.profile.native }, { it.label }) { l -> app.settings.update { it.copy(profile = it.profile.copy(target = l), fixedLanguage = null) } }
             Choice("Idioma que escucho", s.fixedLanguage, listOf(null, s.profile.target, s.profile.native), { it?.label ?: "Detectar automáticamente" },
                 { if (it == null) "Reconoce los dos idiomas" else "Más rápido, pero solo entiende este idioma" }) { l -> app.settings.update { it.copy(fixedLanguage = l) } }
             if (s.mode != SessionMode.INTERPRETER && s.mode != SessionMode.REVERSE) Choice("Nivel de ayuda", s.assist, AssistLevel.entries, { it.label }) { a -> app.settings.update { it.copy(assist = a) } }

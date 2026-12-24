@@ -7,6 +7,10 @@
 - No hay comparación con el valor histórico de 4,63 tokens/s: las mediciones de la PC y el emulador no son equiparables al POCO X7 Pro.
 
 ## Calidad de la IA
+- **Francés, alemán y portugués traducen peor que el inglés.** Se entiende la idea general, pero en las pruebas de escritorio hubo cambios de persona («¿Podría enviarme…?» → «¿Podría enviarte…?»), de tiempo («llego» → «he llegado»), modismos literales y fallos de género. Hay ejemplos en `BENCHMARKS.md`. No los uses para asuntos médicos, legales o de dinero sin comprobarlo.
+- El aviso de cifras y días no detecta otros errores de sentido.
+- En alemán no se detectan nombres inventados, porque todos los sustantivos llevan mayúscula.
+- El portugués es el de Brasil; el de Portugal se reconoce, pero las respuestas suenan brasileñas.
 - Los modelos pequeños se equivocan. Pueden traducir mal un modismo o sugerir una frase poco natural. La app avisa cuando una respuesta contiene datos que no están en la conversación, pero no detecta todos los errores.
 - Qwen3.5 0.8B solo sirve para probar. Qwen3.5 4B y Whisper Small no se han evaluado.
 - Las barreras (datos personales, invitaciones, compromisos) usan patrones en inglés y español: una formulación inusual puede escapar. El usuario siempre decide qué decir.
@@ -22,7 +26,7 @@
 - La voz depende de las voces sin conexión instaladas en Android. Sin voz en español no hay audio en ese idioma.
 - La corrección gramatical muestra qué cambió, no explica la regla.
 - Solo CPU: Vulkan y NPU no están integrados ni evaluados.
-- Interfaz solo en español; solo el par español–inglés.
+- Interfaz solo en español; una conversación es siempre entre dos idiomas.
 
 - El proceso de IA no recibe de Android la misma prioridad que la pantalla activa; su efecto en la latencia está sin medir en el teléfono.
 - Android puede no conservar el volcado nativo de un cierre. En ese caso quedan la etapa y la señal que registra la propia app.

@@ -40,6 +40,8 @@ data class AppSettings(
     val accent: Accent = Accent.US,
     val voiceEn: String? = null,
     val voiceEs: String? = null,
+    /** Voz elegida para los demás idiomas. */
+    val voices: Map<Language, String> = emptyMap(),
     val speechModel: String = ModelCatalog.recommended(ModelKind.SPEECH).id,
     val languageModel: String = ModelCatalog.recommended(ModelKind.LANGUAGE).id,
     val theme: ThemeChoice = ThemeChoice.SYSTEM,
@@ -48,6 +50,13 @@ data class AppSettings(
     val saveLearning: Boolean = false,
     val saveHistory: Boolean = false,
 )
+
+fun AppSettings.voice(l: Language): String? = when (l) { Language.EN -> voiceEn; Language.ES -> voiceEs; else -> voices[l] }
+fun AppSettings.withVoice(l: Language, id: String?): AppSettings = when (l) {
+    Language.EN -> copy(voiceEn = id)
+    Language.ES -> copy(voiceEs = id)
+    else -> copy(voices = if (id == null) voices - l else voices + (l to id))
+}
 
 /** Ajustes y perfil en almacenamiento privado, excluidos de copias de seguridad. */
 class SettingsStore(context: Context) {

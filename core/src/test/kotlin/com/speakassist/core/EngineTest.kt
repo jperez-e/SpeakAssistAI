@@ -40,7 +40,7 @@ class EngineTest {
 
     private class FakeAsr(vararg val script: Pair<String, Language>) : SpeechRecognizer {
         var calls = 0; var fail = false; var hang = false
-        override suspend fun transcribe(pcm: FloatArray, language: Language?, prompt: String, partial: Boolean): Transcript {
+        override suspend fun transcribe(pcm: FloatArray, language: Language?, prompt: String, partial: Boolean, candidates: Set<Language>): Transcript {
             if (hang) awaitCancellation()
             if (fail) throw IllegalStateException("roto")
             delay(200)

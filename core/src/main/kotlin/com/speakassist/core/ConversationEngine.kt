@@ -298,7 +298,7 @@ class ConversationEngine(
         val pcm = audio()
         partialJob = scope.launch {
             try {
-                val t = asrLock.withLock { withTimeout(config.asrTimeoutMs) { asr.transcribe(pcm, config.fixedLanguage, partial = true) } }
+                val t = asrLock.withLock { withTimeout(config.asrTimeoutMs) { asr.transcribe(pcm, config.fixedLanguage, partial = true, candidates = setOf(native, target)) } }
                 metrics.record(Stage.ASR_PARTIAL, t.processingMs)
                 if (TranscriptFilter.isUsable(t)) _view.update { it.copy(partial = TranscriptFilter.clean(t.text)) }
             } catch (_: TimeoutCancellationException) {
@@ -320,7 +320,7 @@ class ConversationEngine(
     private suspend fun handle(u: Utterance) {
         partialJob?.cancelAndJoin()
         val t = try {
-            asrLock.withLock { withTimeout(config.asrTimeoutMs) { asr.transcribe(u.pcm, config.fixedLanguage) } }
+            asrLock.withLock { withTimeout(config.asrTimeoutMs) { asr.transcribe(u.pcm, config.fixedLanguage, candidates = setOf(native, target)) } }
         } catch (e: TimeoutCancellationException) {
             return stumble("reconocimiento", IllegalStateException("tiempo agotado"), "El reconocimiento tardó demasiado.")
         } catch (e: CancellationException) {
@@ -408,7 +408,7 @@ class ConversationEngine(
 
     private suspend fun answer(heard: Turn, startedAt: Long, forced: Boolean) {
         clearSuggestion()
-        val quick = if (native == Language.ES && target == Language.EN) QuickReplies.find(heard.text) else null
+        val quick = if (native == Language.ES) QuickReplies.find(heard.text, target) else null
         if (quick != null) {
             setTranslation(heard.id, quick.translation)
             publish(Suggestion(quick.reply, quick.meaning), startedAt, forced)
@@ -429,9 +429,9 @@ class ConversationEngine(
         val reply = generate(pb.reply(heard.text, history(heard))) { t -> _view.update { it.copy(suggestion = Suggestion(t, "")) } }
         if (reply.isEmpty()) throw IllegalStateException("El modelo no produjo una respuesta válida")
         metrics.record(Stage.REPLY, now() - begin)
-        val commits = UtteranceClassifier.commits(reply)
+        val commits = UtteranceClassifier.commits(reply, target)
         val s = Suggestion(reply, "", unverified = unsupported(reply, heard), choice = commits)
-        if (commits) _view.update { it.copy(alternatives = listOf(QuickReplies.deferral)) }
+        if (commits) _view.update { it.copy(alternatives = listOf(QuickReplies.deferral(target))) }
         // La voz empieza en cuanto la frase está completa, sin esperar a su traducción.
         publish(s, startedAt, forced)
         generate(pb.translate(reply, target)) { t -> _view.update { it.copy(suggestion = s.copy(meaning = t)) } }
@@ -441,10 +441,10 @@ class ConversationEngine(
 
     /** Decisiones, invitaciones y datos personales ausentes: respuestas fijas, nunca generadas. */
     private fun cannedDecision(heard: String): List<Suggestion>? {
-        if (native != Language.ES || target != Language.EN) return null
-        if (UtteranceClassifier.requiresDecision(heard)) return listOf(QuickReplies.deferral)
+        if (target == Language.ES) return null
+        if (UtteranceClassifier.requiresDecision(heard, target)) return listOf(QuickReplies.deferral(target))
         val facts = config.profile.factList()
-        return PersonalTopics.invitation(heard) ?: PersonalTopics.missing(heard, facts)?.let { listOf(it) } ?: PersonalTopics.yesOrNo(heard, facts)
+        return PersonalTopics.invitation(heard, target) ?: PersonalTopics.missing(heard, facts, target)?.let { listOf(it) } ?: PersonalTopics.yesOrNo(heard, facts, target)
     }
 
     private suspend fun offerAlternatives(pb: PromptBuilder, heard: Turn, natural: String) {
@@ -461,7 +461,7 @@ class ConversationEngine(
     private suspend fun translateOnly(turn: Turn, startedAt: Long, speak: Boolean) {
         if (speak) clearSuggestion()
         val pb = prompts
-        val quick = if (turn.language == Language.EN && native == Language.ES) QuickReplies.find(turn.text) else null
+        val quick = if (turn.language == target && native == Language.ES) QuickReplies.find(turn.text, target) else null
         val to = if (turn.language == native) target else native
         val text = quick?.translation ?: run {
             if (pb == null) return noModel()
@@ -470,7 +470,7 @@ class ConversationEngine(
             generate(pb.translate(turn.text, turn.language)) { t -> setTranslation(turn.id, t) }.also { metrics.record(Stage.TRANSLATION, now() - begin) }
         }
         if (text.isEmpty()) throw IllegalStateException("Traducción vacía")
-        setTranslation(turn.id, text)
+        setTranslation(turn.id, text, lost(turn.text, turn.language, text, to))
         if (speak) {
             metrics.record(Stage.END_TO_END, now() - startedAt)
             if (config.autoSpeak) say(text, turn.text, to, startedAt)
@@ -487,7 +487,7 @@ class ConversationEngine(
         metrics.record(Stage.TRANSLATION, now() - begin)
         if (phrase.isEmpty()) throw IllegalStateException("Traducción vacía")
         setTranslation(turn.id, phrase)
-        publish(Suggestion(phrase, turn.text), startedAt, forced = true)
+        publish(Suggestion(phrase, turn.text, unverified = lost(turn.text, native, phrase, target)), startedAt, forced = true)
     }
 
     private suspend fun correct(turn: Turn) {
@@ -524,8 +524,8 @@ class ConversationEngine(
     }
 
     private fun unsupported(reply: String, heard: Turn): List<String> =
-        if (target != Language.EN) emptyList()
-        else FactGuard.unsupported(reply, config.profile.factList() + _view.value.turns.takeLast(8).map { it.text } + heard.text)
+        if (target == Language.ES) emptyList()
+        else FactGuard.unsupported(reply, config.profile.factList() + _view.value.turns.takeLast(8).map { it.text } + heard.text, target)
 
     private fun noModel() {
         clearSuggestion()
@@ -590,8 +590,12 @@ class ConversationEngine(
         return t
     }
 
-    private fun setTranslation(id: Long, value: String) =
-        _view.update { v -> v.copy(turns = v.turns.map { if (it.id == id) it.copy(translation = value) else it }) }
+    /** Cifras y días que la traducción perdió o cambió. */
+    private fun lost(source: String, from: Language, translation: String, to: Language) =
+        Numbers.missing(source, from, translation, to) + Weekdays.missing(source, from, translation, to)
+
+    private fun setTranslation(id: Long, value: String, doubtful: List<String> = emptyList()) =
+        _view.update { v -> v.copy(turns = v.turns.map { if (it.id == id) it.copy(translation = value, doubtful = doubtful) else it }) }
 
     /** Fallo puntual: se informa y se sigue escuchando; tres seguidos detienen la captura. */
     private fun stumble(component: String, e: Throwable, message: String) {

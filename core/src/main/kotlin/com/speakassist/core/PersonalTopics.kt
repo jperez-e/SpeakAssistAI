@@ -33,14 +33,26 @@ object PersonalTopics {
     )
 
     /** Plantilla si [heard] pide un dato que no está en [facts]; null si se puede responder con normalidad. */
-    fun missing(heard: String, facts: List<String>): Suggestion? {
+    fun missing(heard: String, facts: List<String>, language: Language = Language.EN): Suggestion? {
         val n = TextTools.normalize(heard)
+        LanguagePack.of(language)?.let { pack ->
+            val (fact, _, reply) = pack.topics.firstOrNull { it.second.containsMatchIn(n) } ?: return null
+            return if (facts.any { fact.known.containsMatchIn(it) }) null else Suggestion(reply, fact.meaning)
+        }
         val t = topics.firstOrNull { it.question.containsMatchIn(n) } ?: return null
         return if (facts.any { t.facts.containsMatchIn(it) }) null else Suggestion(t.reply, t.meaning)
     }
 
     /** Invitaciones: aceptar o rechazar es decisión del usuario, así que se muestran ambas opciones. */
-    fun invitation(heard: String): List<Suggestion>? {
+    fun invitation(heard: String, language: Language = Language.EN): List<Suggestion>? {
+        LanguagePack.of(language)?.let { pack ->
+            if (!pack.invitation.containsMatchIn(TextTools.normalize(heard))) return null
+            return listOf(
+                Suggestion(pack.check, "Déjame revisar y te aviso.", requiresDecision = true),
+                Suggestion(pack.accept, "¡Sí, me encantaría!", Suggestion.Style.ACCEPT, requiresDecision = true),
+                Suggestion(pack.decline, "Lo siento, no puedo.", Suggestion.Style.DECLINE, requiresDecision = true),
+            )
+        }
         if (!invitation.containsMatchIn(TextTools.normalize(heard))) return null
         return listOf(
             Suggestion("Let me check and I'll tell you.", "Déjame revisar y te aviso.", requiresDecision = true),
@@ -61,10 +73,15 @@ object PersonalTopics {
     )
 
     /** Preguntas de sí o no sobre el usuario que el perfil no responde: ambas opciones, para que elija. */
-    fun yesOrNo(heard: String, facts: List<String>): List<Suggestion>? {
-        val q = yesNo.firstOrNull { it.question.containsMatchIn(TextTools.normalize(heard)) } ?: return null
+    fun yesOrNo(heard: String, facts: List<String>, language: Language = Language.EN): List<Suggestion>? {
+        val n = TextTools.normalize(heard)
+        val q = LanguagePack.of(language)?.let { p ->
+            // En estos idiomas la frase afirmativa y la pregunta pueden ser iguales: decide el signo de interrogación.
+            if (!heard.trimEnd().endsWith('?') || !p.yesNo.containsMatchIn("$n ")) return null
+            YesNo("", p.yes, "Sí.", p.no, "No.")
+        } ?: yesNo.firstOrNull { it.question.containsMatchIn(n) } ?: return null
         val known = facts.flatMap { TextTools.words(it) }.toSet()
-        if (TextTools.keywords(heard, 20).any { it in known }) return null
+        if (TextTools.keywords(heard, 20, language).any { it in known }) return null
         return listOf(
             Suggestion(q.yes, q.si, Suggestion.Style.ACCEPT, choice = true),
             Suggestion(q.no, q.nope, Suggestion.Style.DECLINE, choice = true),

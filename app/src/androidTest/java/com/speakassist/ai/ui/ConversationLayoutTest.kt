@@ -54,7 +54,7 @@ class ConversationLayoutTest {
     private fun show(fontScale: Float = 1f) = rule.setContent {
         CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
             // Espacio que queda en un teléfono de 6,67" entre la barra superior y los botones.
-            SpeakAssistTheme(ThemeChoice.LIGHT) { Surface { Box(Modifier.requiredSize(390.dp, 600.dp).testTag("todo")) { ConversationBody(view, AssistLevel.FULL, false, null, false, {}, {}, {}) } } }
+            SpeakAssistTheme(ThemeChoice.LIGHT) { Surface { Box(Modifier.requiredSize(390.dp, 600.dp).testTag("todo")) { ConversationBody(view, Language.EN, AssistLevel.FULL, false, null, false, {}, {}, {}) } } }
         }
     }
 

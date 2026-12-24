@@ -1,5 +1,15 @@
 # Cambios
 
+## 0.2.0 — 24-12-2026
+
+Francés, alemán y portugués (de Brasil), además del inglés. **Pendiente de comprobar en el teléfono.**
+
+- Se elige en Inicio, en «Conversación en». Cada idioma tiene sus respuestas rápidas, frases de emergencia, voz y ejemplos.
+- Las protecciones (datos personales, dinero, contratos, salud, invitaciones y compromisos) funcionan en los tres idiomas.
+- La detección automática elige solo entre los dos idiomas de la conversación, para no confundir el español con el portugués. Además, la primera frase ya no espera a analizar 30 s de audio.
+- Las cifras escritas con letras se pasan a números antes de traducir, y la app avisa si una cifra o un día se pierde en la traducción. También en inglés.
+- Las frases guardadas se separan por idioma. Las existentes se conservan como inglés.
+
 ## 0.1.2 — 24-12-2026
 
 A partir del uso real en el POCO X7 Pro. Incluye todo lo de la 0.1.1. **Pendiente de comprobar en el teléfono.**

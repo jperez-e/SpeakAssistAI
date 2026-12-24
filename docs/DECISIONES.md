@@ -29,3 +29,7 @@
 **14. Sin variantes SVE2/SME (0.1.1).** El Cortex-A725 del teléfono elegía `armv9.0_1`, que nunca se había ejecutado en un equipo real. Hay además un informe público de que en núcleos móviles de 128 bits SVE2 rinde peor que i8mm ([llama.cpp #29884](https://github.com/ggml-org/llama.cpp/issues/29884)). Es una mitigación, no una causa demostrada: con QEMU (Cortex-A710, SVE2 de 128 bits) la variante retirada transcribió y generó sin fallar.
 
 **15. Registro propio de señales además de `ApplicationExitInfo` (0.1.1).** Los fabricantes pueden no conservar el volcado. El manejador solo escribe señal, dirección y mapas afectados, y devuelve el control a Android.
+
+**16. Cifras y días por regla, no por modelo (0.2.0).** Qwen3.5 2B tradujo «quatre-vingt-quinze» (95) como 45 y «quinta-feira» (jueves) como viernes. Son listas cerradas: se convierten antes de traducir y se comprueba que lleguen a la traducción.
+
+**17. Protecciones escritas por idioma (0.2.0).** Cada `LanguagePack` lleva sus patrones de datos personales, decisiones e invitaciones. Sin ellos la app contestaría por el usuario, así que un idioma no se ofrece hasta tenerlos y probarlos.

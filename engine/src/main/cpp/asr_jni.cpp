@@ -12,6 +12,25 @@ struct Asr {
 };
 struct Vad { whisper_vad_context * ctx = nullptr; };
 bool abort_cb(void * p) { return static_cast<Asr *>(p)->cancel.load(); }
+
+// El idioma más probable entre los de la conversación ("es,pt"): sin este límite, dos lenguas parecidas acaban en una tercera.
+int pick_language(whisper_context * ctx, whisper_full_params p, const std::vector<float> & pcm, const std::string & codes, int threads) {
+    // whisper_lang_auto_detect usa el audio_ctx de la llamada anterior (30 s en la primera). Esta pasada calcula el
+    // espectrograma, fija el de esta frase y se detiene antes de codificar.
+    p.language = "en";
+    p.encoder_begin_callback = [](whisper_context *, whisper_state *, void *) { return false; };
+    whisper_full(ctx, p, pcm.data(), (int) pcm.size());
+    std::vector<float> probs((size_t) whisper_lang_max_id() + 1, 0.0f);
+    if (whisper_lang_auto_detect(ctx, 0, threads, probs.data()) < 0) return -1;
+    int best = -1;
+    for (size_t at = 0; at < codes.size();) {
+        const size_t end = std::min(codes.find(',', at), codes.size());
+        const int id = whisper_lang_id(codes.substr(at, end - at).c_str());
+        if (id >= 0 && (best < 0 || probs[(size_t) id] > probs[(size_t) best])) best = id;
+        at = end + 1;
+    }
+    return best;
+}
 }
 
 extern "C" JNIEXPORT jlong JNICALL
@@ -47,7 +66,7 @@ Java_com_speakassist_engine_NativeLib_nAsrTranscribe(JNIEnv * env, jclass, jlong
                                                      jint threads, jint audioCtx, jbyteArray jprompt, jint maxTokens) {
     auto * a = reinterpret_cast<Asr *>(h);
     if (!a) { throw_java(env, "ASR no cargado"); return nullptr; }
-    const std::string lang = bytes_to_string(env, jlang);
+    std::string lang = bytes_to_string(env, jlang);
     const std::string prompt = bytes_to_string(env, jprompt);
     std::vector<float> pcm((size_t) env->GetArrayLength(jpcm));
     env->GetFloatArrayRegion(jpcm, 0, (jsize) pcm.size(), pcm.data());
@@ -69,6 +88,12 @@ Java_com_speakassist_engine_NativeLib_nAsrTranscribe(JNIEnv * env, jclass, jlong
     p.abort_callback_user_data = a;
 
     try {
+        if (lang.find(',') != std::string::npos) {
+            const int id = pick_language(a->ctx, p, pcm, lang, threads);
+            if (a->cancel.load()) return nullptr;
+            lang = id >= 0 ? whisper_lang_str(id) : "auto";
+            p.language = lang.c_str();
+        }
         const int rc = whisper_full(a->ctx, p, pcm.data(), (int) pcm.size());
         if (a->cancel.load()) return nullptr;
         if (rc != 0) { throw_java(env, "whisper_full devolvió un error"); return nullptr; }

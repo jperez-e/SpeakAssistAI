@@ -12,8 +12,8 @@ try {
         & .\gradlew.bat --console=plain :core:test :app:testDebugUnitTest
         if ($LASTEXITCODE -ne 0) { throw 'Fallaron las pruebas.' }
     }
-    $extra = @(); $name = 'SpeakAssist-AI-0.1.2-preview.apk'
-    if ($Emulator) { $extra = @('-PemulatorAbi=1'); $name = 'SpeakAssist-AI-0.1.2-emulador.apk' }
+    $extra = @(); $name = 'SpeakAssist-AI-0.2.0-preview.apk'
+    if ($Emulator) { $extra = @('-PemulatorAbi=1'); $name = 'SpeakAssist-AI-0.2.0-emulador.apk' }
     & .\gradlew.bat --console=plain :app:assemblePreview @extra
     if ($LASTEXITCODE -ne 0) { throw 'Falló la compilación.' }
     New-Item -ItemType Directory -Force dist | Out-Null

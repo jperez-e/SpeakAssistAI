@@ -12,6 +12,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import com.speakassist.ai.data.AppSettings
+import com.speakassist.ai.data.voice
 import com.speakassist.core.Language
 import com.speakassist.core.SpeakResult
 import com.speakassist.core.SpeechSynthesizer
@@ -101,9 +102,10 @@ class SystemSpeech(private val context: Context, private val router: AudioRouter
     private suspend fun pick(language: Language): Voice? {
         val s = settings()
         val all = offline(language)
-        val chosen = if (language == Language.EN) s.voiceEn else s.voiceEs
+        val chosen = s.voice(language)
         all.firstOrNull { it.name == chosen }?.let { return it }
-        return if (language == Language.EN) all.firstOrNull { it.locale.toLanguageTag() == s.accent.tag } ?: all.firstOrNull() else all.firstOrNull()
+        val tag = if (language == Language.EN) s.accent.tag else language.voice
+        return all.firstOrNull { it.locale.toLanguageTag() == tag } ?: all.firstOrNull()
     }
 
     /** Sintetiza sin reproducir. Devuelve null si no hay voz local para el idioma. */

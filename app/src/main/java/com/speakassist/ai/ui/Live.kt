@@ -72,6 +72,7 @@ import com.speakassist.core.SessionState
 import com.speakassist.core.SessionView
 import com.speakassist.core.Speaker
 import com.speakassist.core.Suggestion
+import com.speakassist.core.Language
 import com.speakassist.core.TextTools
 
 @Composable
@@ -95,7 +96,7 @@ fun Live(app: App, onExit: () -> Unit) {
 
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
         StatusBar(v, if (engine == null && v.state == SessionState.INITIALIZING) loading else null, mic?.device?.substringBefore(" ·"), mic?.silenced == true, ::end)
-        ConversationBody(v, s.assist, s.pushToTalk, mic?.notice, reveal, { reveal = true }, { engine?.repeatLast() }, { a -> engine?.speakSuggestion(a) }, Modifier.weight(1f))
+        ConversationBody(v, s.profile.target, s.assist, s.pushToTalk, mic?.notice, reveal, { reveal = true }, { engine?.repeatLast() }, { a -> engine?.speakSuggestion(a) }, Modifier.weight(1f))
 
         Column(Modifier.padding(horizontal = 16.dp).padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (typing) {
@@ -120,7 +121,7 @@ fun Live(app: App, onExit: () -> Unit) {
  */
 @Composable
 internal fun ConversationBody(
-    v: SessionView, assist: AssistLevel, ptt: Boolean, micNotice: String?, reveal: Boolean, onReveal: () -> Unit, onRepeat: () -> Unit, onSpeak: (Suggestion) -> Unit, modifier: Modifier = Modifier,
+    v: SessionView, target: Language, assist: AssistLevel, ptt: Boolean, micNotice: String?, reveal: Boolean, onReveal: () -> Unit, onRepeat: () -> Unit, onSpeak: (Suggestion) -> Unit, modifier: Modifier = Modifier,
 ) = androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
     val helpMax = maxHeight * HELP_SHARE
     Column(Modifier.fillMaxSize()) {
@@ -148,7 +149,7 @@ internal fun ConversationBody(
                     Text(notice, Modifier.fillMaxWidth().padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
                 }
                 v.correction?.let { (fixed, why) -> Panel { Text("Mejor así", style = MaterialTheme.typography.labelLarge); Text(fixed, style = MaterialTheme.typography.titleLarge); if (why.isNotEmpty()) Note(why) } }
-                v.suggestion?.let { SuggestionCard(it, v, assist, reveal, onReveal, onRepeat, onSpeak) }
+                v.suggestion?.let { SuggestionCard(it, v, target, assist, reveal, onReveal, onRepeat, onSpeak) }
             }
         }
     }
@@ -166,6 +167,7 @@ private fun TurnRow(t: Turn, current: Boolean) = Column {
     Text(if (mine) "Tú" else "Otra persona", style = MaterialTheme.typography.labelMedium, color = if (mine) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary)
     if (mine || !translated) Text(t.text, style = main) else Text(t.text, style = secondary, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (translated) { if (mine) Text(t.translation, style = secondary, color = MaterialTheme.colorScheme.onSurfaceVariant) else Text(t.translation, style = main) }
+    if (t.doubtful.isNotEmpty()) Text("Traducción dudosa. En el original dice: ${t.doubtful.joinToString()}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
 }
 
 @Composable
@@ -200,7 +202,7 @@ private fun StatusBar(v: SessionView, loading: String?, device: String?, silence
 }
 
 @Composable
-private fun SuggestionCard(s: Suggestion, v: SessionView, assist: AssistLevel, reveal: Boolean, onReveal: () -> Unit, onRepeat: () -> Unit, onSpeak: (Suggestion) -> Unit) {
+private fun SuggestionCard(s: Suggestion, v: SessionView, target: Language, assist: AssistLevel, reveal: Boolean, onReveal: () -> Unit, onRepeat: () -> Unit, onSpeak: (Suggestion) -> Unit) {
     val full = reveal || s.hasSlot || s.choice || s.requiresDecision || assist == AssistLevel.FULL || assist == AssistLevel.CORRECTION || assist == AssistLevel.INDEPENDENT || v.turns.lastOrNull()?.speaker == Speaker.USER
     // Las alternativas se piden: desplegadas ocupaban el sitio de la conversación.
     var others by rememberSaveable(v.turns.lastOrNull()?.id) { mutableStateOf(false) }
@@ -215,7 +217,7 @@ private fun SuggestionCard(s: Suggestion, v: SessionView, assist: AssistLevel, r
                 else -> Text("Puedes decir", style = MaterialTheme.typography.labelLarge)
             }
             Text(
-                when { full -> s.text; assist == AssistLevel.KEYWORDS -> TextTools.keywords(s.text).joinToString(" · ").ifEmpty { "…" }; else -> TextTools.hint(s.text) },
+                when { full -> s.text; assist == AssistLevel.KEYWORDS -> TextTools.keywords(s.text, language = target).joinToString(" · ").ifEmpty { "…" }; else -> TextTools.hint(s.text, target) },
                 Modifier.semantics { if (v.suggestionComplete) liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleLarge,
             )
             if (s.meaning.isNotEmpty() && (full || assist == AssistLevel.HINTS)) Text(s.meaning, style = MaterialTheme.typography.bodyLarge)

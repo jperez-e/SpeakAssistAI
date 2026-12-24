@@ -10,7 +10,13 @@
 
 En **Modelos**, toca **Descargar los recomendados** (unos 1,3 GB, mejor con Wi-Fi). Puedes pausar y reanudar. Cada archivo se comprueba antes de usarse. Después la app funciona sin Internet.
 
-En **Ajustes → Instalar voces en Android**, descarga las voces de inglés y español para usarlas sin conexión.
+En **Ajustes → Instalar voces en Android**, descarga la voz de español y la del idioma que vayas a usar para usarlas sin conexión.
+
+## Elegir idioma
+
+En **Inicio → Conversación en**, elige inglés, francés, alemán o portugués. La app reconoce ese idioma y el español. No hay que descargar otro modelo, solo la voz en Android.
+
+Francés, alemán y portugués están **en prueba**: traducen peor que el inglés. Si aparece **«Traducción dudosa»**, una cifra o un día no coincide con lo que se dijo; pide que lo repitan o lo escriban.
 
 ## Primer uso recomendado
 
@@ -23,8 +29,8 @@ En **Ajustes → Instalar voces en Android**, descarga las voces de inglés y es
 | Modo | Qué hace |
 |---|---|
 | Intérprete | Traduce lo que oyes y te lo lee en español |
-| Copiloto | Traduce, sugiere una respuesta y te la susurra. Si hablas en español, te da la frase en inglés |
-| Traductor inverso | Conviertes lo que dices o escribes en español en una frase en inglés |
+| Copiloto | Traduce, sugiere una respuesta y te la susurra. Si hablas en español, te da la frase en el otro idioma |
+| Traductor inverso | Conviertes lo que dices o escribes en español en una frase en el otro idioma |
 | Aprendizaje | Como Copiloto; además corrige lo que digas tras tocar **Voy a hablar yo** |
 | Profesional | Copiloto con un contexto: soporte, entrevista, reunión, viajes… |
 | Pronunciar (en **Aprender**) | Dices una frase y ves qué palabras se reconocieron |

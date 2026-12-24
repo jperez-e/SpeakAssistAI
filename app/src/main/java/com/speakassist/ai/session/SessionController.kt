@@ -115,7 +115,7 @@ class SessionController(
                 ),
                 metrics,
                 object : SessionListener {
-                    override fun onPhrasePracticed(text: String, meaning: String) { if (settings.current.saveLearning) db.savePhrase(text, meaning, practiced = true) }
+                    override fun onPhrasePracticed(text: String, meaning: String) { if (settings.current.saveLearning) db.savePhrase(text, meaning, practiced = true, s.profile.target) }
                     override fun onError(component: String, error: Throwable) { errors++; log.add(component, error) }
                 },
             )
