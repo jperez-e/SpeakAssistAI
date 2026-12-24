@@ -2,7 +2,7 @@
 
 ## 0.1.1-hotfix — 23-12-2026
 
-Respuesta al primer fallo en un teléfono real (POCO X7 Pro): cierre forzado al iniciar una conversación y al ejecutar las pruebas. **Corrección pendiente de confirmar en ese teléfono.**
+Respuesta al primer fallo en un teléfono real (POCO X7 Pro): cierre forzado al iniciar una conversación y al ejecutar las pruebas. El cierre desapareció al actualizar el teléfono a HyperOS 4.0.2.0, también con la 0.1.0. **Esta versión no se ha probado en ese teléfono.**
 
 - La IA nativa se ejecuta en un proceso separado. Si falla, la aplicación sigue abierta, cierra el micrófono y explica qué ocurrió.
 - Se retiran las variantes de cálculo SVE2/SME, que solo se usaban en procesadores ARMv9 como el del teléfono y no se habían ejecutado antes. Tras un fallo nativo se elige automáticamente una variante más conservadora.

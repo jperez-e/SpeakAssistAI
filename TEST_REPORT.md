@@ -3,7 +3,7 @@
 ## Versión 0.1.1-hotfix · 23-12-2026
 
 ### Fallo físico que la motiva
-POCO X7 Pro (Dimensity 8400-Ultra, Android 16), versión 0.1.0: la app se cierra en «Inicializando» y al pulsar «Ejecutar pruebas». **Estado: abierto.** No se ha repetido la prueba en el teléfono.
+POCO X7 Pro (Dimensity 8400-Ultra, Android 16), versión 0.1.0: la app se cierra en «Inicializando» y al pulsar «Ejecutar pruebas». **Estado: ya no ocurre.** El usuario informó de que, tras actualizar el teléfono a HyperOS 4.0.2.0, la misma 0.1.0 funciona sin cambios. Eso apunta al sistema anterior y no a la app, aunque el mecanismo exacto no se conoce. La 0.1.1 no se ha probado en el teléfono.
 
 ### Qué se ha comprobado
 
