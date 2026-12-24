@@ -429,7 +429,9 @@ class ConversationEngine(
         val reply = generate(pb.reply(heard.text, history(heard))) { t -> _view.update { it.copy(suggestion = Suggestion(t, "")) } }
         if (reply.isEmpty()) throw IllegalStateException("El modelo no produjo una respuesta válida")
         metrics.record(Stage.REPLY, now() - begin)
-        val s = Suggestion(reply, "", unverified = unsupported(reply, heard))
+        val commits = UtteranceClassifier.commits(reply)
+        val s = Suggestion(reply, "", unverified = unsupported(reply, heard), choice = commits)
+        if (commits) _view.update { it.copy(alternatives = listOf(QuickReplies.deferral)) }
         // La voz empieza en cuanto la frase está completa, sin esperar a su traducción.
         publish(s, startedAt, forced)
         generate(pb.translate(reply, target)) { t -> _view.update { it.copy(suggestion = s.copy(meaning = t)) } }

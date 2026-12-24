@@ -12,6 +12,8 @@ val signingFile = rootProject.file("keystore.properties")
 android {
     namespace = "com.speakassist.ai"
     compileSdk { version = release(37) }
+    // Necesario para eliminar los símbolos de depuración de las bibliotecas nativas.
+    ndkVersion = "30.0.16248370"
 
     defaultConfig {
         applicationId = "com.speakassist.ai"
@@ -20,6 +22,7 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk { abiFilters += if (providers.gradleProperty("emulatorAbi").isPresent) "x86_64" else "arm64-v8a" }
     }
 
     signingConfigs {

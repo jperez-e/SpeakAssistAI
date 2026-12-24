@@ -38,6 +38,12 @@ object UtteranceClassifier {
         "marry me|are you (married|single|gay)|religion|vote for|when can you start|" +
         "contrasena|tarjeta de credito|cuenta bancaria|firma(r|s)? (esto|el|aqui)|contrato|aceptas|prometes|te comprometes|prestame|salario|cuanto ganas)\\b")
 
+    private val commitment = rx("\\b(i'll|i will|i promise|i agree|i accept|we'll|count on me|how about i|let me (call|send|help|fix|pay|bring)|" +
+        "i can (help|send|call|come|pay|fix|bring|do (it|that)|meet|give|buy)|see you (there|then|tomorrow|tonight|on)|i'd love to|sure|of course|no problem|deal)\\b")
+
+    /** Respuestas generadas que comprometen al usuario: se muestran, pero no se leen hasta que él las elija. */
+    fun commits(reply: String): Boolean = commitment.containsMatchIn(TextTools.normalize(reply))
+
     /** Preguntas en las que la app nunca debe contestar por el usuario. */
     fun requiresDecision(text: String): Boolean = sensitive.containsMatchIn(TextTools.normalize(text))
 }

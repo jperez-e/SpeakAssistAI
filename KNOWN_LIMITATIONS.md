@@ -1,0 +1,27 @@
+# Limitaciones conocidas
+
+## Sin comprobar
+- **Nada se ha ejecutado en un teléfono físico.** Bluetooth, latencia, temperatura, batería, HyperOS y calidad con voces reales están pendientes. La app incluye las pruebas para medirlos.
+- No hay comparación con el valor histórico de 4,63 tokens/s: las mediciones de la PC y el emulador no son equiparables al POCO X7 Pro.
+
+## Calidad de la IA
+- Los modelos pequeños se equivocan. Pueden traducir mal un modismo o sugerir una frase poco natural. La app avisa cuando una respuesta contiene datos que no están en la conversación, pero no detecta todos los errores.
+- Qwen3.5 0.8B solo sirve para probar. Qwen3.5 4B y Whisper Small no se han evaluado.
+- Las barreras (datos personales, invitaciones, compromisos) usan patrones en inglés y español: una formulación inusual puede escapar. El usuario siempre decide qué decir.
+- Whisper se degrada con ruido, varias voces a la vez o frases de menos de un segundo.
+- La detección automática de idioma puede fallar con frases muy cortas. Se puede fijar el idioma en Inicio.
+
+## Funcionamiento
+- **No distingue a las personas.** El inglés se atribuye a la otra persona y el español al usuario, salvo que toque «Voy a hablar yo».
+- **No es simultánea:** espera 640 ms de silencio para dar por terminada una frase.
+- Un altavoz Bluetooth se presenta a Android igual que unos auriculares; la app no puede distinguirlos.
+- El micrófono de los auriculares Bluetooth usa el canal de llamada, con menos calidad de audio.
+- La práctica de pronunciación compara las palabras reconocidas. No evalúa fonemas ni acento.
+- La voz depende de las voces sin conexión instaladas en Android. Sin voz en español no hay audio en ese idioma.
+- La corrección gramatical muestra qué cambió, no explica la regla.
+- Solo CPU: Vulkan y NPU no están integrados ni evaluados.
+- Interfaz solo en español; solo el par español–inglés.
+
+## Distribución
+- El APK de prueba está firmado con la clave de depuración de esta PC. No sirve para publicar.
+- Faltan los requisitos de Google Play indicados en `docs/DISTRIBUCION.md`.

@@ -208,6 +208,14 @@ class EngineTest {
         assertEquals("Yes, I do.", r.v.suggestion!!.text); assertEquals("No, I don't.", r.v.alternatives.single().text); assertTrue(r.tts.spoken.isEmpty())
     }
 
+    @Test fun `un compromiso generado por el modelo no se lee sin que el usuario lo elija`() =
+        engineTest({ rig(FakeAsr("My printer stopped working this morning" to Language.EN), llm = FakeLlm { if (it.task == LlmTask.REPLY) "How about I call you?" else "x" }) }) { r ->
+            r.engine.start(); r.mic.say(); r.mic.silence(200); advanceTimeBy(5_000)
+            assertTrue(r.v.suggestion!!.choice); assertTrue(r.tts.spoken.isEmpty()); assertEquals(QuickReplies.deferral, r.v.alternatives.first())
+            r.engine.speakSuggestion(r.v.suggestion!!); advanceTimeBy(1_000)
+            assertEquals(1, r.tts.spoken.size)
+        }
+
     @Test fun `en aprendizaje corrige lo que digo yo`() = engineTest({ rig(FakeAsr("Yesterday I go to the store" to Language.EN), config = SessionConfig(mode = SessionMode.LEARNING, partialTranscripts = false)) }) { r ->
         r.engine.start(); r.engine.markNextAsUser(true); r.mic.say(); r.mic.silence(200); advanceTimeBy(5_000)
         assertEquals("Yesterday I went to the store." to "Fíjate en: went", r.v.correction); assertFalse(r.v.nextIsUser); assertNull(r.v.suggestion)

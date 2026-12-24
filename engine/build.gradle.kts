@@ -2,7 +2,7 @@ plugins {
     alias(libs.plugins.android.library)
 }
 
-// El APK para teléfonos solo incluye arm64. Con -PemulatorAbi se añade x86_64 para el emulador.
+// El APK para teléfonos solo incluye arm64. Con -PemulatorAbi se compila x86_64 en su lugar, para el emulador.
 val abis = if (providers.gradleProperty("emulatorAbi").isPresent) listOf("x86_64") else listOf("arm64-v8a")
 
 android {
