@@ -26,7 +26,7 @@ No se ha creado ninguna credencial. Cuando decidas publicar:
 - Declarar los servicios en primer plano `microphone` y `dataSync`, con vídeo de demostración.
 - Aplicar la política de contenido generado por IA: hace falta un modo de denunciar respuestas inadecuadas dentro de la app. **Pendiente.**
 - Revisión legal del consentimiento para captar conversaciones en cada país.
-- Validación en varios teléfonos: hasta ahora no se ha probado en ninguno físico.
+- Validación en varios teléfonos: hasta ahora solo se ha usado en un POCO X7 Pro.
 
 ## Plan de evolución comercial
 

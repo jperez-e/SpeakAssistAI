@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-24-12-2026 · versión 0.2.0-preview · **añade francés, alemán y portugués; ni la 0.1.2 ni la 0.2.0 se han confirmado en el teléfono**
+24-12-2026 · versión 0.2.0-preview · **añade francés, alemán y portugués; el usuario confirmó el 24-12-2026 que funciona en su POCO X7 Pro**
 
 ## Dónde está
 - APK de prueba ARM64: `dist/SpeakAssist-AI-0.2.0-preview.apk` (no se versiona; se genera con `scripts/build.ps1`).

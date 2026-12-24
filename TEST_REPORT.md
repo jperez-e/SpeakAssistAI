@@ -2,7 +2,7 @@
 
 ## Versión 0.2.0-preview · 24-12-2026
 
-Francés, alemán y portugués. **No se ha probado aún en el teléfono.**
+Francés, alemán y portugués. Comprobada por el usuario en su POCO X7 Pro el 24-12-2026, según informó, sin detallar idiomas ni mediciones.
 
 | Comprobación | Dónde | Resultado |
 |---|---|---|
@@ -19,7 +19,7 @@ Francés, alemán y portugués. **No se ha probado aún en el teléfono.**
 
 ## Versión 0.1.2-preview · 24-12-2026
 
-Motivo: en el POCO X7 Pro la sugerencia tapaba la traducción y apareció «stack size 1035KB». **No se ha probado aún en el teléfono.**
+Motivo: en el POCO X7 Pro la sugerencia tapaba la traducción y apareció «stack size 1035KB». El usuario confirmó el 24-12-2026, con la 0.2.0, que ambos fallos están resueltos en su teléfono.
 
 | Comprobación | Dónde | Resultado |
 |---|---|---|

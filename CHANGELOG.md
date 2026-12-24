@@ -2,7 +2,7 @@
 
 ## 0.2.0 — 24-12-2026
 
-Francés, alemán y portugués (de Brasil), además del inglés. **Pendiente de comprobar en el teléfono.**
+Francés, alemán y portugués (de Brasil), además del inglés. Comprobada por el usuario en su POCO X7 Pro el 24-12-2026, según informó, sin detallar idiomas ni mediciones.
 
 - Se elige en Inicio, en «Conversación en». Cada idioma tiene sus respuestas rápidas, frases de emergencia, voz y ejemplos.
 - Las protecciones (datos personales, dinero, contratos, salud, invitaciones y compromisos) funcionan en los tres idiomas.
@@ -12,7 +12,7 @@ Francés, alemán y portugués (de Brasil), además del inglés. **Pendiente de 
 
 ## 0.1.2 — 24-12-2026
 
-A partir del uso real en el POCO X7 Pro. Incluye todo lo de la 0.1.1. **Pendiente de comprobar en el teléfono.**
+A partir del uso real en el POCO X7 Pro. Incluye todo lo de la 0.1.1. Sus dos correcciones se comprobaron en el teléfono con la 0.2.0.
 
 - La sugerencia ya no tapa la traducción: cada una tiene su espacio y la ayuda ocupa como mucho la mitad, con desplazamiento propio.
 - De la otra persona se destaca la traducción; el original queda encima, más pequeño.
