@@ -10,15 +10,18 @@ Versión 0.1.0 · 23-12-2026. Cada resultado indica dónde se obtuvo. **Ninguna 
 
 | Conjunto | Resultado |
 |---|---|
-| Unitarias `core` | @CORE@ |
-| Unitarias `app` (descargas y privacidad) | @APP@ |
+| Unitarias `core` | 55 pruebas, 0 fallos |
+| Unitarias `app` (descargas y privacidad) | 8 pruebas, 0 fallos |
 | Instrumentadas en el emulador | 6 de 6 correctas |
 | Diagnóstico en el emulador | 15 correctas, 1 fallida, 2 omitidas |
 | Variante optimizada (R8) en el emulador | Mismo diagnóstico: 15, 1 y 2 |
+| **APK ARM64 entregable**, en el emulador con traducción de instrucciones | 14 correctas, 2 fallidas, 2 omitidas |
 
 La fallida es la síntesis en español: el emulador no trae voz española sin conexión. Por eso se omite también el reconocimiento de español *dentro del diagnóstico*; ese caso se cubrió con audio externo en `conversacionBilingueConAudio`. La otra omitida es la reproducción por auriculares.
 
-Tras la última regresión en el emulador se añadió la barrera de compromisos en respuestas generadas, cubierta solo por pruebas unitarias.
+El APK entregable cargó la variante ARM con NEON, transcribió con 0 % de error, tradujo y respondió. Su segunda fallida es la ruta completa: agotó los 90 s porque el emulador traduce cada instrucción ARM a x86 (la transcripción tardó 30 s, frente a 2 s en la versión x86). Las variantes dotprod, i8mm, SVE2 y SME no se han ejecutado: solo puede hacerlo un procesador ARM real.
+
+La barrera de compromisos en respuestas generadas está cubierta solo por pruebas unitarias.
 
 ## Los 20 escenarios obligatorios
 
@@ -49,7 +52,7 @@ Tras la última regresión en el emulador se añadió la barrera de compromisos 
 
 | Criterio | Estado |
 |---|---|
-| Se instala y pide permiso de micrófono | Emulador ✔ · ARM64 sin instalar en un dispositivo |
+| Se instala y pide permiso de micrófono | Emulador ✔, incluido el APK ARM64 |
 | Captura inglés por el micrófono | Micrófono abierto en el emulador, sin voz real. **Pendiente** |
 | Transcribe, traduce y responde localmente | Emulador ✔ |
 | Reproduce por auriculares | **Pendiente** |

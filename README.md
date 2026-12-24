@@ -13,8 +13,8 @@ Aplicación Android que escucha una conversación en inglés o español, la tran
 Requisitos: JDK 21 o posterior, Android SDK 37, NDK 30.0.16248370 y CMake 4.1.2. Las fuentes de llama.cpp y whisper.cpp están incluidas.
 
 ```powershell
-.\scripts\build.ps1            # pruebas unitarias + APK de prueba en dist\
-.\scripts\build.ps1 -Emulator  # APK x86_64 para el emulador
+powershell -ExecutionPolicy Bypass -File scripts\build.ps1            # pruebas unitarias + APK de prueba en dist\
+powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Emulator  # APK x86_64 para el emulador
 ```
 
 La primera compilación nativa tarda varios minutos. Requiere Android 12 (API 31) o posterior y procesador ARM64.

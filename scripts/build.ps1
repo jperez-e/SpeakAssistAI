@@ -1,4 +1,4 @@
-# Compila y prueba SpeakAssist AI. Uso: .\scripts\build.ps1 [-Emulator] [-SkipTests]
+﻿# Compila y prueba SpeakAssist AI. Uso: .\scripts\build.ps1 [-Emulator] [-SkipTests]
 param([switch]$Emulator, [switch]$SkipTests)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
