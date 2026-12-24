@@ -1,7 +1,6 @@
 package com.speakassist.ai.diag
 
 import android.app.ActivityManager
-import android.app.ApplicationExitInfo
 import android.content.Context
 import com.speakassist.core.Redactor
 import java.io.File
@@ -38,20 +37,10 @@ class ErrorLog(private val context: Context) {
         append("\n== Últimos cierres del proceso según Android ==\n")
         val exits = context.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(null, 0, 10)
         if (exits.isEmpty()) append("Ninguno.\n")
-        exits.forEach { append("${Instant.ofEpochMilli(it.timestamp)} ${reason(it.reason)} · importancia ${it.importance} · PSS ${it.pss / 1024} MB · ${Redactor.redact(it.description.orEmpty()).take(200)}\n") }
+        exits.forEach { append("${Instant.ofEpochMilli(it.timestamp)} ${it.processName.substringAfter(':', "app")} ${CrashReports.reason(it.reason)} · estado ${it.status} · importancia ${it.importance} · PSS ${it.pss / 1024} MB · ${Redactor.redact(it.description.orEmpty()).take(200)}\n") }
     }
 
     fun clear() { file.delete() }
-
-    private fun reason(r: Int) = when (r) {
-        ApplicationExitInfo.REASON_CRASH -> "Excepción"
-        ApplicationExitInfo.REASON_CRASH_NATIVE -> "Fallo nativo"
-        ApplicationExitInfo.REASON_ANR -> "ANR"
-        ApplicationExitInfo.REASON_LOW_MEMORY -> "Memoria insuficiente"
-        ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "Uso excesivo de recursos"
-        ApplicationExitInfo.REASON_USER_REQUESTED, ApplicationExitInfo.REASON_USER_STOPPED -> "Cerrado por el usuario"
-        else -> "Motivo $r"
-    }
 
     private companion object { const val MAX = 200_000 }
 }

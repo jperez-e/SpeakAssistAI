@@ -49,6 +49,11 @@
             android:name=".session.DownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <!-- Código nativo de IA aislado: si falla, la interfaz sigue viva. -->
+        <service
+            android:name="com.speakassist.engine.EngineService"
+            android:exported="false"
+            android:process=":engine" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

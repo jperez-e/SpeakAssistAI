@@ -1,6 +1,39 @@
 # Informe de pruebas
 
-Versión 0.1.0 · 23-12-2026. Cada resultado indica dónde se obtuvo. **Ninguna prueba se ha hecho en un teléfono físico.**
+## Versión 0.1.1-hotfix · 23-12-2026
+
+### Fallo físico que la motiva
+POCO X7 Pro (Dimensity 8400-Ultra, Android 16), versión 0.1.0: la app se cierra en «Inicializando» y al pulsar «Ejecutar pruebas». **Estado: abierto.** No se ha repetido la prueba en el teléfono.
+
+### Qué se ha comprobado
+
+| Comprobación | Dónde | Resultado |
+|---|---|---|
+| Alineación ELF de las bibliotecas (0x4000) y `zipalign -c -P 16 -v 4` | APK entregable | Correcto |
+| Firma igual a la 0.1.0; `versionCode` 1 → 2 | APK entregable | Correcto |
+| Actualización sobre la 0.1.0 con modelos (SHA-256 iguales) y ajustes | Emulador, APK ARM64 | Se conservan |
+| Un cierre nativo provocado en la 0.1.0 aparece al abrir la 0.1.1 con señal y pila | Emulador, APK ARM64 | Correcto |
+| Muerte del proceso de IA durante la inferencia: la app sigue viva y guarda etapa y señal | Emulador, APK ARM64 y x86_64 | Correcto |
+| Muerte del proceso de IA en plena sesión: cierra el micrófono y lo explica | Emulador de 16 KB, x86_64 | Correcto |
+| Sesión real hasta «Escuchando», con el micrófono abierto | Emulador de 16 KB, APK ARM64 entregable | Correcto; tarda minutos porque el emulador traduce ARM |
+| Unitarias: 55 en `core`, 13 en `app` | JVM | 0 fallos |
+| Instrumentadas (10) | Emulador Android 16 con páginas de **16 KB**, x86_64 | 10 correctas (véase la nota) |
+
+Nota: en la última pasada completa, `conversacionBilingueConAudio` agotó su tiempo mientras se compilaba el APK en la misma PC. Repetida con la PC libre, pasó. En la pasada anterior falló `diagnosticoCompleto` por un defecto real, ya corregido: la app afirmaba que no había voz mientras el servicio de voz de Android se reconectaba.
+
+### Intento de reproducir la causa
+Las bibliotecas ARM64 de la 0.1.0 se ejecutaron con el enlazador de Android bajo QEMU, simulando un Cortex-A710 (ARMv9, SVE2 de 128 bits), parecido al Cortex-A725 del teléfono.
+
+| Variante | Prueba | Resultado |
+|---|---|---|
+| `armv9.0_1` (SVE2), la que elegía el teléfono según la lógica de ggml | Whisper Base y Qwen3.5 2B | Sin fallos |
+| `armv8.6_1` (i8mm), la que debe elegir la 0.1.1 | Qwen3.5 2B | Sin fallos |
+
+**El cierre no se reprodujo**, así que la causa no está demostrada. QEMU no reproduce el núcleo, el firmware ni HyperOS del teléfono.
+
+## Versión 0.1.0 · 23-12-2026
+
+Lo que sigue se midió con la 0.1.0. Cada resultado indica dónde se obtuvo. **Ninguna prueba se ha hecho en un teléfono físico.**
 
 - **JVM:** pruebas unitarias en la PC, con motores simulados y tiempo virtual.
 - **Emulador:** Android 16 (API 36) x86_64, con los motores nativos y modelos reales (Whisper Base y Qwen3.5 0.8B) y voz sintética.

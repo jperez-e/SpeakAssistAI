@@ -1,7 +1,8 @@
 # Limitaciones conocidas
 
 ## Sin comprobar
-- **Nada se ha ejecutado en un teléfono físico.** Bluetooth, latencia, temperatura, batería, HyperOS y calidad con voces reales están pendientes. La app incluye las pruebas para medirlos.
+- **La 0.1.0 se cerró en el POCO X7 Pro** al iniciar una conversación y al ejecutar las pruebas. La causa exacta no está demostrada: no se reprodujo en emulación. La 0.1.1 contiene mitigaciones y el registro necesario para identificarla, pero no se ha probado en el teléfono.
+- El resto sigue sin comprobar en un teléfono: Bluetooth, latencia, temperatura, batería, HyperOS y calidad con voces reales están pendientes. La app incluye las pruebas para medirlos.
 - No hay comparación con el valor histórico de 4,63 tokens/s: las mediciones de la PC y el emulador no son equiparables al POCO X7 Pro.
 
 ## Calidad de la IA
@@ -21,6 +22,9 @@
 - La corrección gramatical muestra qué cambió, no explica la regla.
 - Solo CPU: Vulkan y NPU no están integrados ni evaluados.
 - Interfaz solo en español; solo el par español–inglés.
+
+- El proceso de IA no recibe de Android la misma prioridad que la pantalla activa; su efecto en la latencia está sin medir en el teléfono.
+- Android puede no conservar el volcado nativo de un cierre. En ese caso quedan la etapa y la señal que registra la propia app.
 
 ## Distribución
 - El APK de prueba está firmado con la clave de depuración de esta PC. No sirve para publicar.

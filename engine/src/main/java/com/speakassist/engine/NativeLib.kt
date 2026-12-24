@@ -1,26 +1,14 @@
 package com.speakassist.engine
 
-import android.content.Context
-
 fun interface PieceSink { fun onPiece(bytes: ByteArray): Boolean }
 
+/** Puente JNI. Solo se usa dentro del proceso ":engine"; la aplicación llama a [EngineClient]. */
 object NativeLib {
-    @Volatile private var devices = -1
-
-    /** Carga las bibliotecas y elige la variante de CPU adecuada. Lanza una excepción si no hay backend utilizable. */
-    @Synchronized
-    fun ensure(context: Context) {
-        if (devices > 0) return
-        System.loadLibrary("speakassist")
-        devices = nInit(context.applicationInfo.nativeLibraryDir)
-        check(devices > 0) { "No se encontró un backend de CPU compatible" }
-    }
-
-    fun systemInfo(context: Context): String { ensure(context); return nSystemInfo() }
-
     // Públicas a propósito: Kotlin altera el nombre de las funciones `internal` y JNI no encontraría su implementación.
-    @JvmStatic private external fun nInit(libDir: String): Int
-    @JvmStatic private external fun nSystemInfo(): String
+    @JvmStatic external fun nStart(crashFile: ByteArray)
+    @JvmStatic external fun nCaps(): LongArray
+    @JvmStatic external fun nLoadBackend(path: ByteArray): Int
+    @JvmStatic external fun nSystemInfo(): String
 
     @JvmStatic external fun nAsrLoad(path: ByteArray): Long
     @JvmStatic external fun nAsrFree(h: Long)

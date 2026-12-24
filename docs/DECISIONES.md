@@ -23,3 +23,9 @@
 **11. Sin permiso BLUETOOTH_CONNECT.** Los nombres y tipos de los dispositivos de audio se obtienen sin él.
 
 **12. Identificador `com.speakassist.ai`.** La plantilla usaba `com.example`, que Google Play rechaza. Conviene confirmarlo antes de publicar: después no se puede cambiar.
+
+**13. IA nativa en un proceso aparte (0.1.1).** El primer teléfono real cerró la app en los dos recorridos que cargan código nativo. Una señal nativa no se puede capturar con `try/catch`; aislarla es la única forma de que la interfaz sobreviva y lo explique. Coste: una llamada Binder por fragmento generado y por bloque de voz, despreciable frente a la inferencia.
+
+**14. Sin variantes SVE2/SME (0.1.1).** El Cortex-A725 del teléfono elegía `armv9.0_1`, que nunca se había ejecutado en un equipo real. Hay además un informe público de que en núcleos móviles de 128 bits SVE2 rinde peor que i8mm ([llama.cpp #29884](https://github.com/ggml-org/llama.cpp/issues/29884)). Es una mitigación, no una causa demostrada: con QEMU (Cortex-A710, SVE2 de 128 bits) la variante retirada transcribió y generó sin fallar.
+
+**15. Registro propio de señales además de `ApplicationExitInfo` (0.1.1).** Los fabricantes pueden no conservar el volcado. El manejador solo escribe señal, dirección y mapas afectados, y devuelve el control a Android.

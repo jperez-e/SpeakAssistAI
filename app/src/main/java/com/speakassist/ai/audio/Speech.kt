@@ -17,6 +17,7 @@ import com.speakassist.core.SpeakResult
 import com.speakassist.core.SpeechSynthesizer
 import com.speakassist.core.Wav
 import com.speakassist.core.WavAudio
+import com.speakassist.engine.Journal
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -52,7 +53,7 @@ class SystemSpeech(private val context: Context, private val router: AudioRouter
     }
 
     suspend fun ready(): TextToSpeech? = initLock.withLock {
-        tts ?: withContext(Dispatchers.Main) {
+        tts ?: Journal.stage("Conectar con la síntesis de voz del sistema") { withContext(Dispatchers.Main) {
             val done = CompletableDeferred<Int>()
             val t = TextToSpeech(context) { done.complete(it) }
             if (withTimeoutOrNull(10_000) { done.await() } != TextToSpeech.SUCCESS) { t.shutdown(); return@withContext null }
@@ -65,7 +66,7 @@ class SystemSpeech(private val context: Context, private val router: AudioRouter
             })
             tts = t
             t
-        }
+        } }
     }
 
     suspend fun engineName(): String? = ready()?.defaultEngine
@@ -73,10 +74,27 @@ class SystemSpeech(private val context: Context, private val router: AudioRouter
     /** Voces instaladas que no necesitan red. */
     suspend fun offlineVoices(language: Language): List<VoiceInfo> = offline(language).map { VoiceInfo(it.name, it.locale.toLanguageTag(), it.quality) }
 
+    /**
+     * Voces instaladas de cualquier idioma. Si Android cerró el servicio de voz, durante unos segundos la lista llega vacía
+     * o con todas sin instalar: se espera y, si no vuelve, se conecta de nuevo.
+     */
+    private suspend fun voices(): List<Voice> {
+        repeat(2) { attempt ->
+            val t = ready() ?: return emptyList()
+            repeat(8) {
+                val v = withContext(Dispatchers.IO) { runCatching { t.voices }.getOrNull().orEmpty() }
+                    .filter { !it.isNetworkConnectionRequired && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty() }
+                if (v.isNotEmpty()) return v
+                delay(250)
+            }
+            if (attempt == 0) initLock.withLock { if (tts === t) { tts = null; runCatching { t.shutdown() } } }
+        }
+        return emptyList()
+    }
+
     private suspend fun offline(language: Language): List<Voice> {
-        val t = ready() ?: return emptyList()
-        return withContext(Dispatchers.IO) { runCatching { t.voices }.getOrNull().orEmpty() }
-            .filter { it.locale.language == language.code && !it.isNetworkConnectionRequired && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty() }
+        return voices()
+            .filter { it.locale.language == language.code }
             .sortedWith(compareByDescending<Voice> { it.quality }.thenBy { it.name })
     }
 
@@ -90,8 +108,8 @@ class SystemSpeech(private val context: Context, private val router: AudioRouter
 
     /** Sintetiza sin reproducir. Devuelve null si no hay voz local para el idioma. */
     suspend fun synthesize(text: String, language: Language): WavAudio? {
-        val t = ready() ?: return null
         val voice = pick(language) ?: return null
+        val t = ready() ?: return null
         val rate = settings().speechRate
         val key = "${voice.name}|$rate|$text"
         synchronized(cache) { cache[key] }?.let { return it }

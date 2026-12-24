@@ -22,11 +22,12 @@ android {
                 targets += "speakassist"
                 targets += if ("x86_64" in abis) listOf("ggml-cpu") else listOf(
                     "ggml-cpu-android_armv8.0_1", "ggml-cpu-android_armv8.2_1", "ggml-cpu-android_armv8.2_2", "ggml-cpu-android_armv8.6_1",
-                    "ggml-cpu-android_armv9.0_1", "ggml-cpu-android_armv9.2_1", "ggml-cpu-android_armv9.2_2",
+                    // Sin variantes SVE/SME (armv9.x): en núcleos móviles de 128 bits no aportan velocidad y no se han validado en un teléfono.
                 )
             }
         }
     }
+    buildFeatures { aidl = true }
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "4.1.2" } }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

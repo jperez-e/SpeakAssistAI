@@ -14,6 +14,7 @@ import com.speakassist.ai.R
 import com.speakassist.ai.app
 import com.speakassist.ai.models.ModelStatus
 import com.speakassist.core.SessionState
+import com.speakassist.engine.Journal
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -53,7 +54,7 @@ class SessionService : Service() {
         }
         channel(CHANNEL, "Conversación activa")
         try {
-            startForeground(ID, notification(SessionState.INITIALIZING), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            Journal.stage("Sesión: iniciar servicio con micrófono") { startForeground(ID, notification(SessionState.INITIALIZING), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) }
         } catch (e: Exception) {
             app.log.add("servicio de sesión", e)
             stopSelf()

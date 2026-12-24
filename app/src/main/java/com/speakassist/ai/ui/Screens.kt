@@ -40,6 +40,7 @@ import com.speakassist.ai.data.Accent
 import com.speakassist.ai.data.MicChoice
 import com.speakassist.ai.data.ThemeChoice
 import com.speakassist.ai.diag.DeviceProbe
+import com.speakassist.ai.diag.Component
 import com.speakassist.ai.diag.Diagnostics
 import com.speakassist.ai.diag.ManualCheck
 import com.speakassist.ai.diag.Outcome
@@ -225,10 +226,25 @@ fun DiagnosticsScreen(app: App, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var message by rememberSaveable { mutableStateOf<String?>(null) }
+    val askMic = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { if (it) app.diagnostics.runComponent(Component.MIC) else message = "Sin permiso no se puede probar el micrófono." }
     Page("Diagnóstico del dispositivo", onBack) {
         Text("Ejecuta las pruebas, mide el rendimiento y comparte los resultados. No incluyen audio, transcripciones ni datos personales.")
         running?.let { Panel { Text("$it…", style = MaterialTheme.typography.titleMedium); LinearProgressIndicator(Modifier.fillMaxWidth()); TextButton({ app.diagnostics.cancel() }) { Text("Detener") } } }
         val free = running == null && !app.session.running
+        CrashPanel(app)
+        Section("Probar por partes")
+        Note("Esta pantalla no carga la IA por sí sola. Prueba de arriba abajo: cada componente se carga solo, en un proceso separado, y se libera al terminar.")
+        Component.entries.forEach { c ->
+            val r = d.components.firstOrNull { it.id == c.name }
+            Panel {
+                Text(c.title, style = MaterialTheme.typography.titleMedium)
+                Note(c.how)
+                if (r != null) { Text(r.outcome.label + if (r.ms > 0) " · ${r.ms} ms" else "", style = MaterialTheme.typography.labelLarge, color = outcomeColor(r.outcome)); if (r.detail.isNotEmpty()) Note(r.detail) }
+                OutlinedButton({ if (c == Component.MIC && !app.probe.granted(android.Manifest.permission.RECORD_AUDIO)) askMic.launch(android.Manifest.permission.RECORD_AUDIO) else app.diagnostics.runComponent(c) }, enabled = free) { Text("Probar ${c.title}") }
+            }
+        }
+        Section("Pruebas completas")
+        Note("Cárgalas cuando todas las anteriores funcionen.")
         Button({ app.diagnostics.runTests() }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = free) { Text("Ejecutar pruebas") }
         OutlinedButton({ app.diagnostics.runBenchmark() }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = free) { Text("Medir rendimiento (varios minutos)") }
         OutlinedButton({ scope.launch { runCatching { ctx.startActivity(app.diagnostics.shareIntent()) }.onFailure { app.log.add("exportación", it); message = "No se pudo compartir: ${it.message}" } } }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = free) { Text("Compartir resultados") }
@@ -240,7 +256,7 @@ fun DiagnosticsScreen(app: App, onBack: () -> Unit) {
             d.tests.forEach { t ->
                 Column {
                     Text(t.name)
-                    Text(t.outcome.label + if (t.ms > 0) " · ${t.ms} ms" else "", style = MaterialTheme.typography.labelLarge, color = when (t.outcome) { Outcome.PASS -> MaterialTheme.colorScheme.primary; Outcome.FAIL -> MaterialTheme.colorScheme.error; else -> MaterialTheme.colorScheme.onSurfaceVariant })
+                    Text(t.outcome.label + if (t.ms > 0) " · ${t.ms} ms" else "", style = MaterialTheme.typography.labelLarge, color = outcomeColor(t.outcome))
                     if (t.detail.isNotEmpty()) Note(t.detail)
                 }
                 HorizontalDivider()
@@ -276,6 +292,30 @@ fun DiagnosticsScreen(app: App, onBack: () -> Unit) {
         Section("Dispositivo")
         Panel { app.probe.facts().forEach { (k, v) -> Fact(k, v) } }
     }
+}
+
+@Composable
+private fun outcomeColor(o: Outcome) = when (o) { Outcome.PASS -> MaterialTheme.colorScheme.primary; Outcome.FAIL -> MaterialTheme.colorScheme.error; else -> MaterialTheme.colorScheme.onSurfaceVariant }
+
+/** Cierres inesperados registrados: qué se hacía, qué informó Android y cómo exportarlo. */
+@Composable
+private fun CrashPanel(app: App) {
+    val crashes by app.crashes.state.collectAsStateWithLifecycle()
+    LaunchedEffect(crashes) { if (crashes.any { !it.seen }) app.crashes.markSeen() }
+    if (crashes.isEmpty()) return
+    Section("Cierres inesperados")
+    crashes.take(3).forEach { c ->
+        var open by rememberSaveable(c.at) { mutableStateOf(false) }
+        Panel {
+            Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(c.at)), style = MaterialTheme.typography.titleMedium)
+            Text("${c.reason}${if (c.process == "ia") " (proceso de IA)" else ""}")
+            Note("Se estaba ejecutando: ${c.stage ?: "sin registro (versión anterior)"}")
+            c.trace.firstOrNull()?.let { Note(it) }
+            TextButton({ open = !open }) { Text(if (open) "Ocultar detalles" else "Ver detalles") }
+            if (open) Text(com.speakassist.ai.diag.CrashReports.describe(c), style = MaterialTheme.typography.bodySmall, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+        }
+    }
+    Note("Usa «Guardar en Descargas» o «Compartir resultados»: el informe completo va en Registro-Errores.txt.")
 }
 
 @Composable

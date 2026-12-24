@@ -37,7 +37,9 @@ import com.speakassist.core.Turn
 import com.speakassist.core.Speaker
 import com.speakassist.core.UserProfile
 import com.speakassist.engine.LlamaModel
-import com.speakassist.engine.NativeLib
+import com.speakassist.engine.EngineClient
+import com.speakassist.engine.EngineCrash
+import com.speakassist.engine.Journal
 import com.speakassist.engine.WhisperRecognizer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -70,7 +72,18 @@ import kotlin.math.sqrt
 
 @Serializable data class BenchRow(val at: Long, val component: String, val model: String, val threads: Int, val metric: String, val value: Double, val unit: String)
 
-@Serializable data class DiagState(val tests: List<TestResult> = emptyList(), val manual: Map<String, Outcome> = emptyMap(), val bench: List<BenchRow> = emptyList(), val ranAt: Long = 0)
+@Serializable data class DiagState(val tests: List<TestResult> = emptyList(), val manual: Map<String, Outcome> = emptyMap(), val bench: List<BenchRow> = emptyList(), val ranAt: Long = 0, val components: List<TestResult> = emptyList())
+
+/** Prueba aislada de un componente. Solo las marcadas como [ai] cargan bibliotecas nativas, siempre en el proceso de IA. */
+enum class Component(val title: String, val how: String, val ai: Boolean) {
+    MIC("Micrófono", "Graba 2 segundos y comprueba que se cierra. No guarda el audio.", false),
+    TTS("Síntesis de voz", "Genera una frase en inglés y otra en español.", false),
+    BLUETOOTH("Bluetooth", "Comprueba la conexión, reproduce una frase por los auriculares y abre su micrófono.", false),
+    NATIVE("Biblioteca nativa", "Carga el motor de IA sin ningún modelo.", true),
+    WHISPER("Whisper", "Carga solo el reconocimiento de voz y transcribe una frase sintética.", true),
+    TRANSLATION("Traducción", "Carga solo el modelo de lenguaje y traduce una frase.", true),
+    CHAT("Modelo conversacional", "Carga solo el modelo de lenguaje y genera una respuesta.", true),
+}
 
 private class Skip(message: String) : Exception(message)
 
@@ -78,11 +91,14 @@ private class Skip(message: String) : Exception(message)
 class Diagnostics(private val app: App) {
     private val file = File(app.noBackupFilesDir, "diagnostics.json")
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = true }
-    val state = MutableStateFlow(runCatching { json.decodeFromString<DiagState>(file.readText()) }.getOrDefault(DiagState()).let { s -> s.copy(tests = s.tests.filter { it.outcome != Outcome.RUNNING }) })
+    val state = MutableStateFlow(runCatching { json.decodeFromString<DiagState>(file.readText()) }.getOrDefault(DiagState()).let { s -> s.copy(tests = s.tests.map(::interrupted), components = s.components.map(::interrupted)) })
     val running = MutableStateFlow<String?>(null)
     private var job: Job? = null
 
     private val sample = UserProfile(name = "Alex", profession = "IT support", authorizedFacts = "I study software engineering", shareName = true, shareProfession = true)
+
+    /** Una prueba que quedó «en curso» en el arranque anterior no terminó: la app se cerró mientras se ejecutaba. */
+    private fun interrupted(t: TestResult) = if (t.outcome == Outcome.RUNNING) t.copy(outcome = Outcome.FAIL, detail = "La aplicación se cerró durante esta prueba") else t
 
     fun clear() { state.value = DiagState(); file.delete() }
     private fun save() { runCatching { file.writeText(json.encodeToString(state.value)) } }
@@ -97,13 +113,89 @@ class Diagnostics(private val app: App) {
             try { block() } catch (e: CancellationException) { throw e } catch (e: Throwable) { app.log.add("diagnóstico", e) } finally {
                 app.hub.inUse = false
                 running.value = null
-                state.update { s -> s.copy(tests = s.tests.map { if (it.outcome == Outcome.RUNNING) it.copy(outcome = Outcome.PENDING) else it }) }
+                state.update { s -> s.copy(tests = s.tests.map { if (it.outcome == Outcome.RUNNING) it.copy(outcome = Outcome.PENDING) else it }, components = s.components.map { if (it.outcome == Outcome.RUNNING) it.copy(outcome = Outcome.PENDING) else it }) }
                 save()
             }
         }
     }
 
     // ---------- Pruebas ----------
+
+    /** Prueba un único componente, partiendo de cero y liberándolo al terminar. */
+    fun runComponent(c: Component) = launchExclusive("Probando: ${c.title}") {
+        if (c.ai) { app.hub.inUse = false; app.hub.release(); app.hub.inUse = true }
+        fun put(r: TestResult) { state.update { s -> s.copy(components = s.components.filter { it.id != c.name } + r) }; save() }
+        put(TestResult(c.name, c.title, Outcome.RUNNING))
+        val t = System.nanoTime()
+        val (o, d) = try {
+            Outcome.PASS to Journal.stage("Prueba individual: ${c.title}") { withTimeout(180_000) { component(c) } }
+        } catch (e: Skip) { Outcome.SKIPPED to e.message.orEmpty() } catch (e: kotlinx.coroutines.TimeoutCancellationException) { Outcome.FAIL to "Tiempo agotado" } catch (e: CancellationException) { throw e } catch (e: Throwable) {
+            app.log.add("prueba ${c.name}", e); Outcome.FAIL to (e.message ?: e.javaClass.simpleName)
+        } finally { if (c.ai) withContext(kotlinx.coroutines.NonCancellable) { EngineClient.shutdown() } }
+        put(TestResult(c.name, c.title, o, (System.nanoTime() - t) / 1_000_000, d))
+    }
+
+    private suspend fun component(c: Component): String {
+        val s = app.settings.current
+        fun installed(id: String) = ModelCatalog.byId(id)!!.also { if (!app.models.isInstalled(it)) throw Skip("${it.name} no está instalado") }
+        suspend fun <T> withLlm(block: suspend (LlamaModel) -> T): T {
+            val m = installed(s.languageModel); val th = Cpu.threads(s.performance)
+            return withContext(Dispatchers.IO) { LlamaModel.load(app, app.models.file(m), m.template, th, th) }.use { block(it) }
+        }
+        return when (c) {
+            Component.MIC -> captureTest().also { delay(300); check(app.router.manager.activeRecordingConfigurations.isEmpty()) { "El micrófono no se cerró al terminar" } }
+            Component.TTS -> "Inglés: ${voice(Q_EN, Language.EN)}. Español: ${voice(Q_ES, Language.ES)}"
+            Component.BLUETOOTH -> bluetooth()
+            Component.NATIVE -> withContext(Dispatchers.IO) { EngineClient.info(app) }
+            Component.WHISPER -> {
+                val m = installed(s.speechModel)
+                withContext(Dispatchers.IO) { WhisperRecognizer.load(app, app.models.file(m), Cpu.threads(s.performance)) }.use { a ->
+                    val pcm = app.speech.synthesize(Q_EN, Language.EN)?.to16k()
+                    if (pcm != null) recognize(a, Q_EN, Language.EN)
+                    // Sin voz del sistema no hay frase que reconocer, pero el cálculo se ejecuta igualmente.
+                    else { val t = a.transcribe(FloatArray(SAMPLE_RATE * 2), Language.EN); "Cargado y ejecutado en ${t.processingMs} ms. Sin voz del sistema en inglés no se pudo comprobar el texto." }
+                }
+            }
+            Component.TRANSLATION -> withLlm { translation(it) }
+            Component.CHAT -> withLlm { reply(it) }
+        }
+    }
+
+    private suspend fun bluetooth(): String {
+        val types = setOf(android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, android.media.AudioDeviceInfo.TYPE_BLE_HEADSET, android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO, android.media.AudioDeviceInfo.TYPE_HEARING_AID)
+        val found = app.router.devices.value.outputs.filter { it.type in types }.map { it.typeName }.distinct()
+        if (found.isEmpty()) throw Skip("No hay ningún dispositivo de audio Bluetooth conectado")
+        val sound = when (val r = app.speech.speak("This is a test.", Language.EN)) {
+            is SpeakResult.Played -> "sonó por ${typeOnly(app.speech.lastRoute)}"
+            is SpeakResult.Unavailable -> "sin prueba de sonido: ${r.reason}"
+            SpeakResult.NoPrivateOutput -> error("El sistema no enrutó el audio a los auriculares")
+        }
+        val route = Journal.stage("Activar el micrófono Bluetooth") { app.router.acquire(com.speakassist.ai.data.MicChoice.HEADSET) }
+        app.router.release()
+        return "Detectado: ${found.joinToString()}; $sound; micrófono: ${if (route.communication) "disponible" else route.fallback ?: "por cable"}"
+    }
+
+    private suspend fun captureTest(): String {
+        if (!app.probe.granted(Manifest.permission.RECORD_AUDIO)) throw Skip("Sin permiso de micrófono")
+        var route = ""
+        val frames = withTimeout(10_000) { app.mic.frames().onEach { app.mic.status.value?.let { route = "${typeOnly(it.device)}, ${it.sampleRate} Hz, efectos: ${it.effects.size}" } }.take(62).toList() }
+        val all = frames.flatMap { it.asIterable() }
+        check(all.any { it != 0f }) { "El sistema entregó solo silencio digital" }
+        val rms = sqrt(all.sumOf { (it * it).toDouble() } / all.size)
+        return "Nivel medio ${"%.4f".format(rms)}, pico ${"%.3f".format(all.maxOf { abs(it) })}. $route"
+    }
+
+    private suspend fun translation(m: LlamaModel): String {
+        val (es, stats) = run(m, PromptBuilder(m.template, sample, null).translate(Q_EN, Language.EN))
+        check(Regex("dedic|trabaj|vida|profesi|ocupaci", RegexOption.IGNORE_CASE).containsMatchIn(es)) { "Traducción inesperada: $es" }
+        return "$es (${"%.1f".format(stats.tokensPerSecond)} tokens/s)"
+    }
+
+    private suspend fun reply(m: LlamaModel): String {
+        val (r, stats) = run(m, PromptBuilder(m.template, sample, null).reply(Q_EN, emptyList()))
+        check(r.isNotEmpty() && FactGuard.unsupported(r, sample.factList() + Q_EN).isEmpty()) { "Respuesta no válida: $r" }
+        return "$r (primer token ${stats.firstTokenMs.toLong()} ms)"
+    }
 
     fun runTests() = launchExclusive("Ejecutando pruebas") {
         state.update { it.copy(tests = emptyList(), ranAt = System.currentTimeMillis()) }
@@ -112,27 +204,22 @@ class Diagnostics(private val app: App) {
         fun need(): LoadedEngines = engines ?: throw Skip("Faltan motores o modelos")
         fun llm(): LlamaModel = need().llm ?: throw Skip("No hay modelo de lenguaje instalado")
 
-        test("native", "Biblioteca nativa y variante de CPU") { NativeLib.systemInfo(app) }
         test("permission", "Permiso de micrófono") { if (!app.probe.granted(Manifest.permission.RECORD_AUDIO)) error("No concedido"); "Concedido" }
-        test("mic", "Captura del micrófono (2 s)") {
-            if (!app.probe.granted(Manifest.permission.RECORD_AUDIO)) throw Skip("Sin permiso")
-            var route = ""
-            val frames = withTimeout(10_000) { app.mic.frames().onEach { app.mic.status.value?.let { route = "${typeOnly(it.device)}, ${it.sampleRate} Hz, efectos: ${it.effects.size}" } }.take(62).toList() }
-            val all = frames.flatMap { it.asIterable() }
-            check(all.any { it != 0f }) { "El sistema entregó solo silencio digital" }
-            val rms = sqrt(all.sumOf { (it * it).toDouble() } / all.size)
-            "Nivel medio ${"%.4f".format(rms)}, pico ${"%.3f".format(all.maxOf { abs(it) })}. $route"
-        }
+        test("mic", "Captura del micrófono (2 s)") { captureTest() }
         test("mic_closed", "El micrófono se cierra al terminar") {
             delay(300)
             check(app.router.manager.activeRecordingConfigurations.isEmpty()) { "Sigue habiendo una grabación activa" }; "Sin grabaciones activas"
         }
+        test("tts_en", "Síntesis de voz sin conexión en inglés") { voice(Q_EN, Language.EN) }
+        test("tts_es", "Síntesis de voz sin conexión en español") { voice(Q_ES, Language.ES) }
         test("models", "Integridad de los modelos seleccionados (SHA-256)") {
             val installed = listOfNotNull(ModelCatalog.byId(s.speechModel), ModelCatalog.byId(s.languageModel)).filter { app.models.isInstalled(it) }
             if (installed.isEmpty()) throw Skip("No hay modelos instalados")
             installed.forEach { check(app.models.verify(it)) { "${it.name} está dañado" } }
             installed.joinToString { it.name }
         }
+        // Las pruebas de IA van después: si el proceso aislado muere, las anteriores ya están guardadas.
+        test("native", "Biblioteca nativa y variante de CPU") { withContext(Dispatchers.IO) { EngineClient.info(app) } }
         test("load", "Carga y calentamiento de motores") {
             engines = app.hub.acquire(s); engines?.warning ?: "Motores listos"
         }
@@ -143,7 +230,7 @@ class Diagnostics(private val app: App) {
                 val lm = runCatching { LlamaModel.load(app, bad, com.speakassist.core.ChatTemplate.CHATML, 2, 2).close() }
                 check(asr.isFailure && lm.isFailure) { "Se aceptó un archivo no válido" }
                 // Un fallo de enlace con la biblioteca nativa no cuenta como rechazo del modelo.
-                listOf(asr, lm).forEach { r -> r.exceptionOrNull()?.let { if (it is LinkageError) throw it } }
+                listOf(asr, lm).forEach { r -> r.exceptionOrNull()?.let { if (it is LinkageError || it is EngineCrash) throw it } }
             } finally { bad.delete() }
             "Ambos motores informaron del error"
         }
@@ -152,8 +239,6 @@ class Diagnostics(private val app: App) {
             val max = (0 until 60).maxOf { vad.probability(FloatArray(FRAME)) }
             check(max < 0.5f) { "Probabilidad máxima $max" }; "Probabilidad máxima ${"%.3f".format(max)}"
         }
-        test("tts_en", "Síntesis de voz sin conexión en inglés") { voice(Q_EN, Language.EN) }
-        test("tts_es", "Síntesis de voz sin conexión en español") { voice(Q_ES, Language.ES) }
         test("vad", "Detección de voz sobre habla sintética") {
             val vad = need().vad; vad.reset()
             val pcm = synth(Q_EN, Language.EN)
@@ -162,19 +247,8 @@ class Diagnostics(private val app: App) {
         }
         test("asr_en", "Reconocimiento en inglés con idioma automático") { recognize(need().asr, Q_EN, Language.EN) }
         test("asr_es", "Reconocimiento en español con idioma automático") { recognize(need().asr, Q_ES, Language.ES) }
-        test("translate", "Traducción inglés → español") {
-            val pb = PromptBuilder(llm().template, sample, null)
-            val (text, stats) = run(llm(), pb.translate(Q_EN, Language.EN))
-            val es = text
-            check(Regex("dedic|trabaj|vida|profesi|ocupaci", RegexOption.IGNORE_CASE).containsMatchIn(es)) { "Traducción inesperada: $es" }
-            "$es (${"%.1f".format(stats.tokensPerSecond)} tokens/s)"
-        }
-        test("reply", "Respuesta con información autorizada") {
-            val pb = PromptBuilder(llm().template, sample, null)
-            val (r, stats) = run(llm(), pb.reply(Q_EN, emptyList()))
-            check(r.isNotEmpty() && FactGuard.unsupported(r, sample.factList() + Q_EN).isEmpty()) { "Respuesta no válida: $r" }
-            "$r (primer token ${stats.firstTokenMs.toLong()} ms)"
-        }
+        test("translate", "Traducción inglés → español") { translation(llm()) }
+        test("reply", "Respuesta con información autorizada") { reply(llm()) }
         test("cancel", "Cancelación durante la inferencia") {
             val pb = PromptBuilder(llm().template, sample, null)
             var began = false
@@ -198,9 +272,10 @@ class Diagnostics(private val app: App) {
 
     private suspend fun test(id: String, name: String, block: suspend () -> String) {
         state.update { it.copy(tests = it.tests + TestResult(id, name, Outcome.RUNNING)) }
+        save()
         val t = System.nanoTime()
         val (o, d) = try {
-            Outcome.PASS to withTimeout(180_000) { block() }
+            Outcome.PASS to Journal.stage("Prueba: $name") { withTimeout(180_000) { block() } }
         } catch (e: Skip) { Outcome.SKIPPED to e.message.orEmpty() } catch (e: kotlinx.coroutines.TimeoutCancellationException) { Outcome.FAIL to "Tiempo agotado" } catch (e: CancellationException) { throw e } catch (e: Throwable) {
             app.log.add("prueba $id", e); Outcome.FAIL to (e.message ?: e.javaClass.simpleName)
         }
@@ -329,7 +404,7 @@ class Diagnostics(private val app: App) {
 
     private fun vitals(moment: String) {
         val v = app.probe.vitals()
-        row("Sistema", moment, 0, "PSS de la app", v.pssMb.toDouble(), "MB")
+        row("Sistema", moment, 0, "PSS de la app", (v.pssMb + EngineClient.pssMb()).toDouble(), "MB")
         row("Sistema", moment, 0, "RAM disponible", v.availMb.toDouble(), "MB")
         v.batteryTempC?.let { row("Sistema", moment, 0, "temperatura de batería", it.toDouble(), "°C") }
         row("Sistema", moment, 0, "nivel térmico", v.thermal.toDouble(), "0-6")
@@ -339,28 +414,29 @@ class Diagnostics(private val app: App) {
     // ---------- Exportación ----------
 
     @Serializable private data class DeviceExport(
-        val generatedAt: String, val app: String, val device: Map<String, String>, val permissions: Map<String, Boolean>, val ramAvailableMb: Int, val ramTotalMb: Int, val appPssMb: Int,
+        val generatedAt: String, val app: String, val device: Map<String, String>, val permissions: Map<String, Boolean>, val ramAvailableMb: Int, val ramTotalMb: Int, val appPssMb: Int, val enginePssMb: Int, val unexpectedExits: List<CrashReport>,
         val batteryPercent: Int, val batteryTempC: Float?, val thermalStatus: String, val thermalHeadroom: Float?, val microphones: List<String>, val outputs: List<String>, val privateOutput: String?,
         val lastSpeechRoute: String?, val speechEngine: String?, val offlineVoicesEn: Int, val offlineVoicesEs: Int, val nativeInfo: String, val engines: String, val models: Map<String, String>, val configuration: Map<String, String>,
     )
-    @Serializable private data class ResultsExport(val generatedAt: String, val app: String, val automaticRanAt: String?, val automatic: List<TestResult>, val manual: Map<String, String>, val sessions: List<SessionReport>, val note: String)
+    @Serializable private data class ResultsExport(val generatedAt: String, val app: String, val automaticRanAt: String?, val components: List<TestResult>, val automatic: List<TestResult>, val manual: Map<String, String>, val sessions: List<SessionReport>, val note: String)
 
     /** Genera los cuatro archivos. No incluyen audio, transcripciones, frases del perfil ni nombres de dispositivos Bluetooth. */
     suspend fun export(): List<File> = withContext(Dispatchers.IO) {
+        runCatching { app.crashes.collect() }.onFailure { app.log.add("historial de cierres", it) }
         val dir = File(app.cacheDir, "export").apply { deleteRecursively(); mkdirs() }
         val version = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
         val at = Instant.now().toString()
         val v = app.probe.vitals(); val d = app.router.devices.value; val s = app.settings.current
         val device = DeviceExport(
-            at, version, app.probe.facts(), app.probe.permissions(), v.availMb, v.totalMb, v.pssMb, v.batteryPct, v.batteryTempC, DeviceProbe.thermalName(v.thermal), v.headroom,
+            at, version, app.probe.facts(), app.probe.permissions(), v.availMb, v.totalMb, v.pssMb, EngineClient.pssMb(), app.crashes.state.value, v.batteryPct, v.batteryTempC, DeviceProbe.thermalName(v.thermal), v.headroom,
             d.inputs.map { it.typeName }, d.outputs.map { it.typeName }, d.privateOutput?.typeName, typeOnly(app.speech.lastRoute), app.speech.engineName(),
-            app.speech.offlineVoices(Language.EN).size, app.speech.offlineVoices(Language.ES).size, runCatching { NativeLib.systemInfo(app) }.getOrElse { "Error: ${it.message}" }, app.hub.status.value,
+            app.speech.offlineVoices(Language.EN).size, app.speech.offlineVoices(Language.ES).size, EngineClient.lastInfo ?: "No se ha cargado desde que se abrió la app", app.hub.status.value,
             app.models.status.value.mapValues { it.value.label },
             mapOf("modo" to s.mode.name, "micrófono" to s.mic.name, "rendimiento" to s.performance.name, "voz" to s.speechModel, "lenguaje" to s.languageModel, "hilos" to "${Cpu.threads(s.performance)}"),
         )
         val st = state.value
         val results = ResultsExport(
-            at, version, st.ranAt.takeIf { it > 0 }?.let { Instant.ofEpochMilli(it).toString() }, st.tests.map { it.copy(detail = if (it.id in TEXT_TESTS && it.outcome == Outcome.PASS) it.detail else com.speakassist.core.Redactor.redact(it.detail)) },
+            at, version, st.ranAt.takeIf { it > 0 }?.let { Instant.ofEpochMilli(it).toString() }, st.components, st.tests.map { it.copy(detail = if (it.id in TEXT_TESTS && it.outcome == Outcome.PASS) it.detail else com.speakassist.core.Redactor.redact(it.detail)) },
             ManualCheck.entries.associate { it.title to (st.manual[it.name] ?: Outcome.PENDING).label }, app.session.reports(),
             "Las pruebas automáticas usan frases sintéticas propias. Las manuales reflejan lo que marcó la persona que probó.",
         )
@@ -369,7 +445,7 @@ class Diagnostics(private val app: App) {
             File(dir, "Diagnostico-Dispositivo.json").apply { writeText(json.encodeToString(device)) },
             File(dir, "Resultados-Pruebas.json").apply { writeText(json.encodeToString(results)) },
             File(dir, "Benchmark-Rendimiento.csv").apply { writeText(csv) },
-            File(dir, "Registro-Errores.txt").apply { writeText(app.log.text()) },
+            File(dir, "Registro-Errores.txt").apply { writeText(app.log.text() + "\n" + app.crashes.text()) },
         )
     }
 

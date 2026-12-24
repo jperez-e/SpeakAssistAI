@@ -18,6 +18,13 @@
 
 Siempre en modo Release, también en depuración. `GGML_BACKEND_DL` carga las variantes de CPU con `dlopen` desde `nativeLibraryDir`, por lo que `useLegacyPackaging = true` es obligatorio. `-PemulatorAbi=1` compila x86_64 en lugar de arm64.
 
+## Diagnóstico de cierres nativos
+- `EngineService` es el único código que carga bibliotecas nativas y vive en el proceso `:engine`. La app usa `EngineClient`, que replica por AIDL la interfaz de `NativeLib`.
+- `Journal` escribe cada etapa antes de ejecutarla en `no_backup/etapas-*.log`. Una etapa `INICIO` sin `FIN` ni `ERROR` es la que se estaba ejecutando al morir.
+- `CrashReports` une ese diario, la señal que anota `common_jni.cpp` y `ApplicationExitInfo`. `Tombstone` extrae del volcado solo señal, mensaje y pila; nunca memoria ni logcat.
+- Para traducir una dirección de la pila a código: `llvm-addr2line -Cfe dist/simbolos-<versión>/<biblioteca>.so <pc>`. El identificador entre corchetes debe coincidir con `llvm-readelf -n`.
+- La variante de CPU se elige en `CpuVariant`. Las que provocan un fallo nativo quedan en `no_backup/variantes-bloqueadas.txt` hasta la siguiente versión.
+
 ## Pruebas
 
 - `gradlew :core:test :app:testDebugUnitTest`: sin dispositivo.

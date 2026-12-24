@@ -30,7 +30,7 @@ import java.util.concurrent.Executors
  * activa una bandera nativa que interrumpe el cálculo en curso, y siempre se espera a que el nativo retorne
  * antes de liberar o reutilizar el contexto.
  */
-abstract class NativeEngine internal constructor(name: String, protected var handle: Long, private val setCancel: (Long, Boolean) -> Unit, private val free: (Long) -> Unit) : Closeable {
+abstract class NativeEngine internal constructor(name: String, protected var handle: Long) : Closeable {
     private val dispatcher = Executors.newSingleThreadExecutor { Thread(it, name) }.asCoroutineDispatcher()
     private val lock = Mutex()
 
@@ -38,8 +38,8 @@ abstract class NativeEngine internal constructor(name: String, protected var han
     protected suspend fun <T> native(block: (Long) -> T): T = lock.withLock {
         val h = handle
         check(h != 0L) { "El motor ya se liberó" }
-        setCancel(h, false)
-        val watcher = currentCoroutineContext().job.invokeOnCompletion(onCancelling = true, invokeImmediately = true) { if (it != null) setCancel(h, true) }
+        EngineClient.cancel(h, false)
+        val watcher = currentCoroutineContext().job.invokeOnCompletion(onCancelling = true, invokeImmediately = true) { if (it != null) EngineClient.cancel(h, true) }
         try {
             withContext(dispatcher) { block(h) }
         } finally {
@@ -50,14 +50,14 @@ abstract class NativeEngine internal constructor(name: String, protected var han
     override fun close() {
         val h = handle
         if (h == 0L) return
-        setCancel(h, true)
-        runBlocking { lock.withLock { withContext(dispatcher) { if (handle != 0L) { free(handle); handle = 0L } } } }
+        EngineClient.cancel(h, true)
+        runBlocking { lock.withLock { withContext(dispatcher) { if (handle != 0L) { EngineClient.free(handle); handle = 0L } } } }
         dispatcher.close()
     }
 }
 
 class WhisperRecognizer private constructor(h: Long, @Volatile var threads: Int) :
-    NativeEngine("whisper", h, NativeLib::nAsrCancel, NativeLib::nAsrFree), SpeechRecognizer {
+    NativeEngine("whisper", h), SpeechRecognizer {
 
     override suspend fun transcribe(pcm: FloatArray, language: Language?, prompt: String, partial: Boolean): Transcript {
         val start = System.nanoTime()
@@ -65,7 +65,7 @@ class WhisperRecognizer private constructor(h: Long, @Volatile var threads: Int)
         val min = SAMPLE_RATE * 11 / 10
         val audio = if (pcm.size < min) pcm.copyOf(min) else pcm
         val raw = native { h ->
-            NativeLib.nAsrTranscribe(h, audio, (language?.code ?: "auto").toByteArray(), threads, audioContext(audio.size), prompt.toByteArray(), maxTokens(pcm.size))
+            EngineClient.asrTranscribe(h, audio, language?.code ?: "auto", threads, audioContext(audio.size), prompt, maxTokens(pcm.size))
         }
         currentCoroutineContext().ensureActive()
         if (raw == null) throw CancellationException("Reconocimiento cancelado")
@@ -84,8 +84,7 @@ class WhisperRecognizer private constructor(h: Long, @Volatile var threads: Int)
         fun maxTokens(samples: Int): Int = (samples * 9 / SAMPLE_RATE + 14).coerceAtMost(200)
 
         fun load(context: Context, model: File, threads: Int): WhisperRecognizer {
-            NativeLib.ensure(context)
-            val h = NativeLib.nAsrLoad(model.absolutePath.toByteArray())
+            val h = EngineClient.asrLoad(context, model.absolutePath)
             check(h != 0L) { "El modelo de voz no se pudo cargar (archivo dañado o memoria insuficiente)" }
             return WhisperRecognizer(h, threads)
         }
@@ -93,16 +92,16 @@ class WhisperRecognizer private constructor(h: Long, @Volatile var threads: Int)
 }
 
 class LlamaModel private constructor(h: Long, override val template: ChatTemplate) :
-    NativeEngine("llama", h, NativeLib::nLlmCancel, NativeLib::nLlmFree), LanguageModel {
+    NativeEngine("llama", h), LanguageModel {
 
     override suspend fun generate(request: LlmRequest, onText: (String) -> Unit): LlmStats {
         val segs = request.prefix + request.rest
         val acc = Utf8Accumulator()
         val r = native { h ->
-            NativeLib.nLlmGenerate(
-                h, Array(segs.size) { segs[it].text.toByteArray() }, BooleanArray(segs.size) { segs[it].trusted }, request.prefix.size,
-                request.grammar.toByteArray(), request.maxTokens, request.temperature, 42,
-            ) { bytes -> onText(acc.add(bytes)); true }
+            EngineClient.llmGenerate(
+                h, Array(segs.size) { segs[it].text }, BooleanArray(segs.size) { segs[it].trusted }, request.prefix.size,
+                request.grammar, request.maxTokens, request.temperature, 42,
+            ) { bytes -> onText(acc.add(bytes)) }
         }
         currentCoroutineContext().ensureActive()
         checkNotNull(r) { "La inferencia no devolvió resultados" }
@@ -114,14 +113,13 @@ class LlamaModel private constructor(h: Long, override val template: ChatTemplat
     /** Evalúa el prefijo (instrucciones y perfil) para que la primera respuesta no pague ese coste. */
     suspend fun warmUp(request: LlmRequest) { generate(request.copy(rest = request.rest.take(1), maxTokens = 0)) {} }
 
-    suspend fun setThreads(threads: Int, batchThreads: Int) = native { NativeLib.nLlmThreads(it, threads, batchThreads) }
+    suspend fun setThreads(threads: Int, batchThreads: Int) = native { EngineClient.llmThreads(it, threads, batchThreads) }
 
     companion object {
         const val CONTEXT = 2048
 
         fun load(context: Context, model: File, template: ChatTemplate, threads: Int, batchThreads: Int): LlamaModel {
-            NativeLib.ensure(context)
-            val h = NativeLib.nLlmLoad(model.absolutePath.toByteArray(), CONTEXT, threads, batchThreads)
+            val h = EngineClient.llmLoad(context, model.absolutePath, CONTEXT, threads, batchThreads)
             check(h != 0L) { "El modelo de lenguaje no se pudo cargar (archivo dañado o memoria insuficiente)" }
             return LlamaModel(h, template)
         }
@@ -132,22 +130,21 @@ class LlamaModel private constructor(h: Long, override val template: ChatTemplat
 class SileroVad private constructor(private var handle: Long) : VoiceActivityDetector, Closeable {
     @Synchronized override fun probability(frame: FloatArray): Float {
         check(handle != 0L) { "El detector de voz ya se liberó" }
-        return NativeLib.nVadProcess(handle, frame).also { check(it >= 0f) { "Falló el detector de voz" } }
+        return EngineClient.vadProcess(handle, frame).also { check(it >= 0f) { "Falló el detector de voz" } }
     }
 
-    @Synchronized override fun reset() { if (handle != 0L) NativeLib.nVadReset(handle) }
-    @Synchronized override fun close() { if (handle != 0L) { NativeLib.nVadFree(handle); handle = 0L } }
+    @Synchronized override fun reset() { if (handle != 0L) EngineClient.vadReset(handle) }
+    @Synchronized override fun close() { if (handle != 0L) { EngineClient.free(handle); handle = 0L } }
 
     companion object {
         fun load(context: Context): SileroVad {
-            NativeLib.ensure(context)
             val f = File(context.filesDir, "silero-v6.2.0.bin")
             if (!f.exists() || f.length() < 800_000) {
                 val tmp = File(f.path + ".tmp")
                 context.assets.open("silero-vad.bin").use { i -> tmp.outputStream().use { i.copyTo(it) } }
                 check(tmp.renameTo(f)) { "No se pudo preparar el detector de voz" }
             }
-            val h = NativeLib.nVadLoad(f.absolutePath.toByteArray())
+            val h = EngineClient.vadLoad(context, f.absolutePath)
             check(h != 0L) { "No se pudo cargar el detector de voz" }
             return SileroVad(h)
         }

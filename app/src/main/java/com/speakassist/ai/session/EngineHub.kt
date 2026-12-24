@@ -10,6 +10,7 @@ import com.speakassist.core.PerformanceProfile
 import com.speakassist.core.ProfessionalContext
 import com.speakassist.core.PromptBuilder
 import com.speakassist.core.SessionMode
+import com.speakassist.engine.EngineClient
 import com.speakassist.engine.LlamaModel
 import com.speakassist.engine.SileroVad
 import com.speakassist.engine.WhisperRecognizer
@@ -34,10 +35,21 @@ class EngineHub(private val context: Context, private val store: ModelStore) {
     /** Impide liberar los motores mientras algo los usa. */
     @Volatile var inUse = false
 
+    private var generation = 0
+
+    /** Si el proceso de IA murió, sus motores ya no existen: se olvidan para volver a cargarlos. */
+    private fun forgetDead() {
+        if (generation == EngineClient.generation) return
+        generation = EngineClient.generation
+        llm?.second?.close(); asr?.second?.close(); vad?.close()
+        llm = null; asr = null; vad = null
+    }
+
     fun context(s: AppSettings): ProfessionalContext? = if (s.mode == SessionMode.PROFESSIONAL) s.context else null
 
     suspend fun acquire(s: AppSettings, needLlm: Boolean = true): LoadedEngines = lock.withLock {
         withContext(Dispatchers.IO) {
+            forgetDead()
             val threads = Cpu.threads(s.performance)
             status.value = "Cargando detector de voz"
             val v = vad ?: SileroVad.load(context).also { vad = it }
@@ -87,6 +99,7 @@ class EngineHub(private val context: Context, private val store: ModelStore) {
             llm?.second?.close(); llm = null
             asr?.second?.close(); asr = null
             vad?.close(); vad = null
+            EngineClient.shutdown()
             status.value = "Sin cargar"
         }
     }

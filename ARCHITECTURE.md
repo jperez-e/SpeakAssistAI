@@ -16,7 +16,7 @@ flowchart LR
     CE --> PR["PromptBuilder · LabeledLines"]
     CE --> SM["SessionStateMachine"]
   end
-  subgraph engine["engine · NDK"]
+  subgraph engine["engine · NDK, en el proceso :engine"]
     W["whisper.cpp + Silero VAD"]
     L["llama.cpp"]
     G["ggml compartido"]
@@ -51,6 +51,12 @@ Los motores se sustituyen implementando las interfaces de `core/Contracts.kt`.
    - Modelo de lenguaje: tres peticiones cortas en orden: traducir lo oído, responder y traducir la respuesta. Cada una con gramática GBNF y su prefijo en caché.
 7. La voz empieza cuando la respuesta está completa, antes de traducir su significado.
 8. Una intervención nueva cancela la generación anterior.
+
+## Aislamiento de la IA nativa
+
+`EngineClient` (proceso de la app) habla por AIDL con `EngineService` (proceso `:engine`), el único que carga bibliotecas nativas. El audio viaja por memoria compartida, sin tocar el almacenamiento. Los identificadores de motor son propios de cada proceso: uno antiguo se rechaza en vez de usarse como puntero.
+
+Si el proceso muere, la llamada en curso lanza `EngineCrash`, `EngineHub` olvida los motores, la sesión cierra el micrófono y `CrashReports` guarda etapa y señal. Al liberar los motores el proceso termina y devuelve toda su memoria.
 
 ## Concurrencia y ciclo de vida
 

@@ -108,7 +108,18 @@ private fun Home(app: App, nav: @Composable () -> Unit, go: (Screen) -> Unit) {
         if (app.probe.granted(Manifest.permission.RECORD_AUDIO)) { denied = false; launchSession() } else denied = true
     }
 
+    val crashes by app.crashes.state.collectAsStateWithLifecycle()
     Page("SpeakAssist AI", bottomBar = nav) {
+        crashes.firstOrNull { !it.seen }?.let { c ->
+            Panel {
+                Text("La aplicación se cerró de forma inesperada", style = MaterialTheme.typography.titleMedium)
+                Text("${c.reason}. ${c.stage?.let { "Se estaba ejecutando: $it." } ?: "La versión anterior no registraba las etapas, pero Android conservó datos del fallo."}")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button({ go(Screen.DIAGNOSTICS) }) { Text("Ver diagnóstico") }
+                    TextButton({ app.crashes.markSeen() }) { Text("Ignorar") }
+                }
+            }
+        }
         if (app.session.running) Button({ go(Screen.LIVE) }, Modifier.fillMaxWidth().heightIn(min = 64.dp)) { Text("Volver a la conversación") }
         else Button(
             {

@@ -19,6 +19,8 @@ import com.speakassist.core.SessionListener
 import com.speakassist.core.SessionState
 import com.speakassist.core.SessionView
 import com.speakassist.core.StageSummary
+import com.speakassist.engine.EngineClient
+import com.speakassist.engine.Journal
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -100,7 +102,7 @@ class SessionController(
         sc.launch {
             // La carga ocurre antes de crear el motor porque este recibe los motores ya listos.
             val loaded = try {
-                hub.acquire(s)
+                Journal.stage("Sesión: cargar motores") { hub.acquire(s) }
             } catch (e: Throwable) {
                 log.add("carga de modelos", e)
                 failStart(e.message ?: "No se pudieron cargar los modelos"); return@launch
@@ -119,11 +121,20 @@ class SessionController(
             )
             synchronized(this@SessionController) { if (scope !== sc) return@launch; _engine.value = engine }
             engine.setLightMode(battery)
-            engine.start { speech.ready() }
+            engine.start { Journal.stage("Sesión: iniciar síntesis de voz") { speech.ready() } }
             watch(sc, engine)
         }
         router.manager.addOnModeChangedListener(context.mainExecutor, modeListener)
         context.getSystemService(PowerManager::class.java).addThermalStatusListener(context.mainExecutor, thermalListener)
+    }
+
+    /** El proceso de IA murió con la sesión abierta: se cierra el micrófono y se explica, sin cerrar la aplicación. */
+    fun engineLost(message: String) {
+        val e = _engine.value ?: return
+        e.stop()
+        idle.value = SessionView(state = SessionState.RECOVERABLE_ERROR, notice = message)
+        finish(e, "fallo del proceso de IA")
+        onFinished?.invoke()
     }
 
     private fun failStart(message: String) {
@@ -153,7 +164,7 @@ class SessionController(
             while (true) {
                 val v = probe.vitals()
                 v.batteryTempC?.let { maxTemp = maxOf(maxTemp ?: it, it) }
-                maxPss = maxOf(maxPss, v.pssMb)
+                maxPss = maxOf(maxPss, v.pssMb + EngineClient.pssMb())
                 mic.status.value?.let { micName = it.device }
                 delay(10_000)
             }

@@ -18,6 +18,7 @@ import com.speakassist.core.AudioSource
 import com.speakassist.core.Framer
 import com.speakassist.core.Resampler
 import com.speakassist.core.SAMPLE_RATE
+import com.speakassist.engine.Journal
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -40,7 +41,8 @@ class MicSource(
     override fun frames(): Flow<FloatArray> = flow {
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
             throw SecurityException("Falta el permiso de micrófono")
-        val route = router.acquire(choice())
+        val c = choice()
+        val route = Journal.stage("Preparar la ruta de audio (${c.name})") { router.acquire(c) }
         var effects: List<AudioEffect> = emptyList()
         var rec: AudioRecord? = null
         val callback = object : AudioManager.AudioRecordingCallback() {
@@ -52,12 +54,12 @@ class MicSource(
         }
         try {
             val source = if (route.communication) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.VOICE_RECOGNITION
-            val r = open(source)
+            val r = Journal.stage("Abrir el micrófono") { open(source) }
             rec = r
             route.device?.let { r.preferredDevice = it }
-            if (effectsEnabled()) effects = attachEffects(r.audioSessionId)
+            if (effectsEnabled()) effects = Journal.stage("Activar efectos de audio") { attachEffects(r.audioSessionId) }
             router.manager.registerAudioRecordingCallback(callback, null)
-            r.startRecording()
+            Journal.stage("Iniciar la grabación") { r.startRecording() }
             check(r.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "El micrófono está ocupado por otra aplicación" }
 
             val chunk = ShortArray(r.sampleRate / 50)
@@ -70,6 +72,7 @@ class MicSource(
                 if (n < 0) throw IllegalStateException(if (n == AudioRecord.ERROR_DEAD_OBJECT) "El dispositivo de audio se desconectó" else "Error de lectura del micrófono ($n)")
                 if (!reported) {
                     reported = true
+                    Journal.note("Micrófono activo: primer bloque de audio recibido")
                     status.value = MicStatus(
                         r.routedDevice?.let { AudioRouter.label(it) }?.let { "${it.typeName} · ${it.name}" } ?: "Desconocido", r.sampleRate,
                         if (route.communication) "VOICE_COMMUNICATION" else "VOICE_RECOGNITION", effects.map { it.descriptor.name }, route.fallback, false,

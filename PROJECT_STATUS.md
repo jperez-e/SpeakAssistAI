@@ -1,11 +1,18 @@
 # Estado del proyecto
 
-23-12-2026 · versión 0.1.0 · **pendiente de validación física**
+23-12-2026 · versión 0.1.1-hotfix · **la 0.1.0 falló en el teléfono; la corrección está pendiente de confirmar**
 
 ## Dónde está
-- APK de prueba ARM64: `dist/SpeakAssist-AI-0.1.0-preview.apk` (no se versiona; se genera con `scripts/build.ps1`).
+- APK de prueba ARM64: `dist/SpeakAssist-AI-0.1.1-hotfix.apk` (no se versiona; se genera con `scripts/build.ps1`).
 - Todo el alcance de la primera versión está implementado. Detalle de lo verificado en `TEST_REPORT.md` y de lo que falta en `TASKS.md`.
 - Commits solo locales, en la rama `main`. No se ha publicado nada.
+
+- Símbolos nativos para interpretar volcados: `dist/simbolos-0.1.0` y `dist/simbolos-0.1.1` (no se versionan; no borrar mientras el fallo siga abierto).
+
+## Fallo abierto: cierre en el POCO X7 Pro
+- Hecho: la 0.1.0 se cierra en «Inicializando» y en «Ejecutar pruebas». Lo común a ambos es la capa nativa.
+- Descartado con pruebas: alineación de 16 KB, firma, arquitectura y, bajo QEMU, instrucciones SVE2 e i8mm.
+- **Causa no demostrada.** El teléfono la aporta: al abrir la 0.1.1, `Registro-Errores.txt` debe incluir la señal y la pila del cierre de la 0.1.0. Interpretarla con los símbolos (ver `docs/MANUAL_TECNICO.md`) es el siguiente paso.
 
 ## Para continuar (persona o agente)
 1. Lee `ARCHITECTURE.md` y `docs/DECISIONES.md`.
@@ -21,5 +28,5 @@
 - No crear credenciales de producción, publicar ni subir código sin autorización.
 
 ## Cambios en esta PC
-- Instalados en el Android SDK: NDK 30.0.16248370, CMake 4.1.2 e imagen `android-36/google_apis/x86_64`.
+- Instalados en el Android SDK: NDK 30.0.16248370, CMake 4.1.2 e imágenes de emulador `android-36/google_apis/x86_64` y `android-36/google_apis_ps16k/x86_64`.
 - Se sustituyó la plantilla inicial `com.example.speakassist_ai` y se creó el repositorio Git local.

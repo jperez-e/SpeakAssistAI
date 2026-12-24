@@ -19,8 +19,8 @@ android {
         applicationId = "com.speakassist.ai"
         minSdk = 31
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += if (providers.gradleProperty("emulatorAbi").isPresent) "x86_64" else "arm64-v8a" }
     }
@@ -46,7 +46,7 @@ android {
         create("preview") {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")
-            versionNameSuffix = "-preview"
+            versionNameSuffix = "-hotfix"
             matchingFallbacks += "release"
         }
     }
@@ -56,7 +56,13 @@ android {
     }
     buildFeatures { compose = true; buildConfig = true }
     // ggml localiza sus variantes de CPU en nativeLibraryDir, así que deben extraerse al instalar.
-    packaging { jniLibs { useLegacyPackaging = true } }
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            // CMake conserva salidas de compilaciones anteriores: la exclusión garantiza que SVE/SME no llegue al APK.
+            excludes += "**/libggml-cpu-android_armv9*.so"
+        }
+    }
     testOptions { animationsDisabled = true }
 }
 
