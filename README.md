@@ -2,6 +2,14 @@
 
 Aplicación Android que escucha una conversación en inglés o español, la transcribe, la traduce y sugiere qué responder por los auriculares. Todo el procesamiento ocurre en el teléfono; Internet solo se usa para descargar los modelos.
 
+## Descargar
+
+**[⬇ Descargar el APK (0.1.0, 9 MB)](https://github.com/jperez-e/SpeakAssistAI/releases/download/v0.1.0/SpeakAssist-AI-0.1.0-preview.apk)** · [Notas de la versión](https://github.com/jperez-e/SpeakAssistAI/releases/tag/v0.1.0)
+
+Versión de prueba para Android 12 o posterior con procesador ARM64. Tras instalarla, descarga los modelos desde la app (unos 1,3 GB).
+
+## Documentación
+
 - **Instalar y usar:** [docs/MANUAL_USUARIO.md](docs/MANUAL_USUARIO.md)
 - **Estado real y próximos pasos:** [PROJECT_STATUS.md](PROJECT_STATUS.md) · [TASKS.md](TASKS.md)
 - **Qué se probó y qué no:** [TEST_REPORT.md](TEST_REPORT.md) · [BENCHMARKS.md](BENCHMARKS.md) · [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md)
