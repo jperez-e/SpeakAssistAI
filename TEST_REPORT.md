@@ -6,7 +6,7 @@ Francés, alemán y portugués. **No se ha probado aún en el teléfono.**
 
 | Comprobación | Dónde | Resultado |
 |---|---|---|
-| Unitarias de `core` (85) y de `app` | JVM | 0 fallos |
+| Unitarias: 71 en `core`, 14 en `app` | JVM | 0 fallos |
 | Reconocer y distinguir del español: 2 frases por idioma y 1 en español, con voces de Google | Emulador Android 16, x86_64, Whisper Base | 9 de 9 en el idioma correcto; de 0 a 12 % de palabras erróneas |
 | Las frases guardadas en versiones anteriores se conservan como inglés | El mismo | Correcta |
 | Suite instrumentada (16) | El mismo | 15 correctas, 1 omitida, 0 fallos |
