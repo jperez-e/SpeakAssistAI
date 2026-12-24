@@ -2,7 +2,7 @@
 
 ## Instalar
 
-1. En el teléfono, descarga [`SpeakAssist-AI-0.1.0-preview.apk`](https://github.com/jperez-e/SpeakAssistAI/releases/download/v0.1.0/SpeakAssist-AI-0.1.0-preview.apk) y ábrelo.
+1. En el teléfono, descarga [`SpeakAssist-AI-0.1.2-preview.apk`](https://github.com/jperez-e/SpeakAssistAI/releases/download/v0.1.2/SpeakAssist-AI-0.1.2-preview.apk) y ábrelo.
 2. Android pedirá permitir la instalación desde esa aplicación. En HyperOS puede aparecer además un aviso de seguridad con cuenta atrás.
 3. Abre SpeakAssist AI, lee el aviso inicial y acéptalo.
 
@@ -49,7 +49,7 @@ En **Diagnóstico del dispositivo**: **Ejecutar pruebas**, **Medir rendimiento**
 
 Comprueba primero si hay una actualización del sistema: en un POCO X7 Pro, el cierre al iniciar una conversación desapareció al pasar a HyperOS 4.0.2.0.
 
-**Desde la versión 0.1.1** (aún sin publicar) la app ayuda además a encontrar la causa:
+La app ayuda además a encontrar la causa:
 
 1. Ábrela de nuevo: en Inicio aparecerá «La aplicación se cerró de forma inesperada».
 2. Toca **Ver diagnóstico** y después **Guardar en Descargas** o **Compartir resultados**.

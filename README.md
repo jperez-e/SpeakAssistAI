@@ -4,7 +4,7 @@ Aplicación Android que escucha una conversación en inglés o español, la tran
 
 ## Descargar
 
-**[⬇ Descargar el APK (0.1.0, 9 MB)](https://github.com/jperez-e/SpeakAssistAI/releases/download/v0.1.0/SpeakAssist-AI-0.1.0-preview.apk)** · [Notas de la versión](https://github.com/jperez-e/SpeakAssistAI/releases/tag/v0.1.0)
+**[⬇ Descargar el APK (0.1.2, 8 MB)](https://github.com/jperez-e/SpeakAssistAI/releases/download/v0.1.2/SpeakAssist-AI-0.1.2-preview.apk)** · [Notas de la versión](https://github.com/jperez-e/SpeakAssistAI/releases/tag/v0.1.2)
 
 Versión de prueba para Android 12 o posterior con procesador ARM64. Tras instalarla, descarga los modelos desde la app (unos 1,3 GB).
 
