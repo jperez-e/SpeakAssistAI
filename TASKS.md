@@ -1,7 +1,8 @@
 # Tareas
 
 ## Siguiente, por prioridad
-1. Probar la 0.1.1 en el POCO X7 Pro (opcional: la 0.1.0 ya funciona con HyperOS 4.0.2.0).
+1. Probar la 0.1.2 en el POCO X7 Pro: traducción visible con la sugerencia abierta y micrófono con «Reducción de ruido y eco» activada.
+1. Más idiomas, incluido el criollo haitiano (pedido por el usuario): pendiente de decidir el alcance. Whisper lo reconoce; hay que medir la calidad de la traducción y no hay voz garantizada en Android.
 2. Validación física completa: ejecutar pruebas y rendimiento, marcar las manuales y compartir los cuatro archivos.
 3. Con esos datos: ajustar hilos por perfil (`Cpu.threads`), confirmar el modelo por defecto y decidir si Vulkan merece la pena.
 4. Evaluar Whisper Small frente a Base con voces reales y ruido.

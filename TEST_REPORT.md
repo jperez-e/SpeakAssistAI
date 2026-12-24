@@ -1,5 +1,19 @@
 # Informe de pruebas
 
+## Versión 0.1.2-preview · 24-12-2026
+
+Motivo: en el POCO X7 Pro la sugerencia tapaba la traducción y apareció «stack size 1035KB». **No se ha probado aún en el teléfono.**
+
+| Comprobación | Dónde | Resultado |
+|---|---|---|
+| Unitarias, con una nueva para los efectos de audio | JVM | 0 fallos |
+| Pantalla de conversación (4 nuevas): traducción completa con sugerencia larga, alternativas abiertas, letra al 130 % con aviso, y elección | Emulador Android 16, x86_64 | Correctas |
+| Suite instrumentada (14) | El mismo, con Whisper Base | 12 correctas, 1 omitida, 1 fallo (nota) |
+
+- Omitida: `conversacionBilingueConAudio`, por no tener el modelo de lenguaje ni los audios. El reconocimiento y la traducción no han cambiado.
+- Fallo: `laVozSeRecuperaSiSuServicioMuere`, con el emulador saturado (carga superior a 20). Repetida a solas, pasó. Es un margen de tiempo ajustado, no descartado en un teléfono muy lento.
+- El error de los efectos se dedujo del código: el emulador no ofrece esos efectos, así que no se reprodujo allí. La prueba unitaria cubre la función corregida.
+
 ## Versión 0.1.1-hotfix · 23-12-2026
 
 ### Fallo físico que la motiva

@@ -1,5 +1,15 @@
 # Cambios
 
+## 0.1.2 — 24-12-2026
+
+A partir del uso real en el POCO X7 Pro. Incluye todo lo de la 0.1.1. **Pendiente de comprobar en el teléfono.**
+
+- La sugerencia ya no tapa la traducción: cada una tiene su espacio y la ayuda ocupa como mucho la mitad, con desplazamiento propio.
+- De la otra persona se destaca la traducción; el original queda encima, más pequeño.
+- La lista baja también cuando llega la traducción, no solo cuando llega una frase nueva.
+- Las alternativas se abren con «Otras formas». Las opciones entre las que hay que elegir se ven siempre.
+- Corregido el error «stack size 1035KB»: al activarse la reducción de ruido o eco del teléfono, la función que la preparaba se llamaba a sí misma sin fin y el micrófono no llegaba a abrirse. Presente en 0.1.0 y 0.1.1.
+
 ## 0.1.1-hotfix — 23-12-2026
 
 Respuesta al primer fallo en un teléfono real (POCO X7 Pro): cierre forzado al iniciar una conversación y al ejecutar las pruebas. El cierre desapareció al actualizar el teléfono a HyperOS 4.0.2.0, también con la 0.1.0. **Esta versión no se ha probado en ese teléfono.**

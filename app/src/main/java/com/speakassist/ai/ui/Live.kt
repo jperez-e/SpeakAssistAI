@@ -59,6 +59,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.speakassist.ai.App
+import com.speakassist.core.Turn
+import androidx.compose.ui.platform.testTag
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import com.speakassist.ai.data.MicChoice
 import com.speakassist.ai.session.SessionService
 import com.speakassist.core.AssistLevel
@@ -90,28 +95,9 @@ fun Live(app: App, onExit: () -> Unit) {
 
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
         StatusBar(v, if (engine == null && v.state == SessionState.INITIALIZING) loading else null, mic?.device?.substringBefore(" ·"), mic?.silenced == true, ::end)
-        val list = rememberLazyListState()
-        LaunchedEffect(v.turns.size, v.partial.isNotEmpty()) { val n = list.layoutInfo.totalItemsCount; if (n > 0) list.animateScrollToItem(n - 1) }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), list, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (v.turns.isEmpty() && v.partial.isEmpty()) item { Empty(v, s.pushToTalk) }
-            items(v.turns, key = { it.id }) { t ->
-                val current = t.id == lastId
-                Column {
-                    Text(if (t.speaker == Speaker.USER) "Tú" else "Otra persona", style = MaterialTheme.typography.labelMedium, color = if (t.speaker == Speaker.USER) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary)
-                    Text(t.text, style = if (current) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyLarge)
-                    if (t.translation.isNotEmpty()) Text(t.translation, style = if (current) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            if (v.partial.isNotEmpty()) item { Text(v.partial + " …", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        }
+        ConversationBody(v, s.assist, s.pushToTalk, mic?.notice, reveal, { reveal = true }, { engine?.repeatLast() }, { a -> engine?.speakSuggestion(a) }, Modifier.weight(1f))
 
-        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            val notice = v.notice ?: mic?.notice
-            if (notice != null) Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = MaterialTheme.shapes.medium) {
-                Text(notice, Modifier.fillMaxWidth().padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
-            }
-            v.correction?.let { (fixed, why) -> Panel { Text("Mejor así", style = MaterialTheme.typography.labelLarge); Text(fixed, style = MaterialTheme.typography.titleLarge); if (why.isNotEmpty()) Note(why) } }
-            v.suggestion?.let { SuggestionCard(it, v, s.assist, reveal, { reveal = true }, { engine?.repeatLast() }, { a -> engine?.speakSuggestion(a) }) }
+        Column(Modifier.padding(horizontal = 16.dp).padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (typing) {
                 var text by rememberSaveable { mutableStateOf("") }
                 // Sin esto, un teclado físico seguiría actuando sobre el botón enfocado (Finalizar).
@@ -126,6 +112,60 @@ fun Live(app: App, onExit: () -> Unit) {
             Controls(app, v, s.mic, s.pushToTalk, s.mode, engine != null, { reveal = true; engine?.requestSuggestion() }, { typing = !typing }, ::end)
         }
     }
+}
+
+/**
+ * Lo escuchado arriba y la ayuda abajo, cada parte con su propio espacio: la ayuda nunca ocupa más de [HELP_SHARE] del alto
+ * y se desplaza por dentro, para que la traducción de lo último que se oyó siempre quede a la vista.
+ */
+@Composable
+internal fun ConversationBody(
+    v: SessionView, assist: AssistLevel, ptt: Boolean, micNotice: String?, reveal: Boolean, onReveal: () -> Unit, onRepeat: () -> Unit, onSpeak: (Suggestion) -> Unit, modifier: Modifier = Modifier,
+) = androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
+    val helpMax = maxHeight * HELP_SHARE
+    Column(Modifier.fillMaxSize()) {
+        val last = v.turns.lastOrNull()
+        val list = rememberLazyListState()
+        // Se vuelve al final cuando cambia el texto (la traducción llega después de la frase) y cuando la ayuda cambia de tamaño.
+        val viewport by remember { androidx.compose.runtime.derivedStateOf { list.layoutInfo.viewportSize.height } }
+        LaunchedEffect(last?.id, last?.text, last?.translation, v.partial, viewport) {
+            val n = list.layoutInfo.totalItemsCount
+            if (n > 0) list.scrollToItem(n - 1, Int.MAX_VALUE / 2)
+        }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("conversacion"), list, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (v.turns.isEmpty() && v.partial.isEmpty()) item { Empty(v, ptt) }
+            items(v.turns, key = { it.id }) { TurnRow(it, it.id == last?.id) }
+            if (v.partial.isNotEmpty()) item { Text(v.partial + " …", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        val notice = v.notice ?: micNotice
+        if (notice != null || v.correction != null || v.suggestion != null) {
+            HorizontalDivider()
+            Column(
+                Modifier.heightIn(max = helpMax).testTag("ayuda").verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (notice != null) Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = MaterialTheme.shapes.medium) {
+                    Text(notice, Modifier.fillMaxWidth().padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                }
+                v.correction?.let { (fixed, why) -> Panel { Text("Mejor así", style = MaterialTheme.typography.labelLarge); Text(fixed, style = MaterialTheme.typography.titleLarge); if (why.isNotEmpty()) Note(why) } }
+                v.suggestion?.let { SuggestionCard(it, v, assist, reveal, onReveal, onRepeat, onSpeak) }
+            }
+        }
+    }
+}
+
+private const val HELP_SHARE = 0.5f
+
+/** De la otra persona importa entenderla: destaca la traducción. De lo propio, lo que se dijo. */
+@Composable
+private fun TurnRow(t: Turn, current: Boolean) = Column {
+    val mine = t.speaker == Speaker.USER
+    val main = if (current) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyLarge
+    val secondary = MaterialTheme.typography.bodyMedium
+    val translated = t.translation.isNotEmpty()
+    Text(if (mine) "Tú" else "Otra persona", style = MaterialTheme.typography.labelMedium, color = if (mine) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary)
+    if (mine || !translated) Text(t.text, style = main) else Text(t.text, style = secondary, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (translated) { if (mine) Text(t.translation, style = secondary, color = MaterialTheme.colorScheme.onSurfaceVariant) else Text(t.translation, style = main) }
 }
 
 @Composable
@@ -162,8 +202,10 @@ private fun StatusBar(v: SessionView, loading: String?, device: String?, silence
 @Composable
 private fun SuggestionCard(s: Suggestion, v: SessionView, assist: AssistLevel, reveal: Boolean, onReveal: () -> Unit, onRepeat: () -> Unit, onSpeak: (Suggestion) -> Unit) {
     val full = reveal || s.hasSlot || s.choice || s.requiresDecision || assist == AssistLevel.FULL || assist == AssistLevel.CORRECTION || assist == AssistLevel.INDEPENDENT || v.turns.lastOrNull()?.speaker == Speaker.USER
+    // Las alternativas se piden: desplegadas ocupaban el sitio de la conversación.
+    var others by rememberSaveable(v.turns.lastOrNull()?.id) { mutableStateOf(false) }
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             when {
                 s.requiresDecision -> Text("Esta respuesta la decides tú. Para ganar tiempo:", style = MaterialTheme.typography.labelLarge)
                 s.choice -> Text("Elige tu respuesta", style = MaterialTheme.typography.labelLarge)
@@ -174,15 +216,16 @@ private fun SuggestionCard(s: Suggestion, v: SessionView, assist: AssistLevel, r
             }
             Text(
                 when { full -> s.text; assist == AssistLevel.KEYWORDS -> TextTools.keywords(s.text).joinToString(" · ").ifEmpty { "…" }; else -> TextTools.hint(s.text) },
-                Modifier.semantics { if (v.suggestionComplete) liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.headlineSmall,
+                Modifier.semantics { if (v.suggestionComplete) liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleLarge,
             )
             if (s.meaning.isNotEmpty() && (full || assist == AssistLevel.HINTS)) Text(s.meaning, style = MaterialTheme.typography.bodyLarge)
             if (s.hasSlot) Text("Puedes añadir este dato en Ajustes para que la IA lo use.", style = MaterialTheme.typography.bodySmall)
             if (s.unverified.isNotEmpty() && full) Text("Comprueba antes de decirlo: ${s.unverified.joinToString()}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (full) FilledTonalButton(onRepeat, enabled = v.suggestionComplete && !s.hasSlot) { Text(if (s.choice) "Oír" else "Repetir") } else FilledTonalButton(onReveal) { Text("Mostrar frase") }
+                if (full && !s.choice && v.alternatives.isNotEmpty()) TextButton({ others = !others }) { Text(if (others) "Ocultar opciones" else "Otras formas") }
             }
-            if (full) v.alternatives.forEach { a ->
+            if (full && (others || s.choice)) v.alternatives.forEach { a ->
                 Column {
                     Text(a.style.label, style = MaterialTheme.typography.labelMedium)
                     Row(verticalAlignment = Alignment.CenterVertically) {

@@ -103,10 +103,18 @@ class MicSource(
         throw IllegalStateException("El micrófono no se pudo inicializar")
     }
 
-    private fun attachEffects(session: Int): List<AudioEffect> = buildList {
-        fun add(e: AudioEffect?) { if (e != null && runCatching { e.enabled = true; e.enabled }.getOrDefault(false)) add(e) else e?.release() }
-        if (AcousticEchoCanceler.isAvailable()) add(runCatching { AcousticEchoCanceler.create(session) }.getOrNull())
-        if (NoiseSuppressor.isAvailable()) add(runCatching { NoiseSuppressor.create(session) }.getOrNull())
-        if (AutomaticGainControl.isAvailable()) add(runCatching { AutomaticGainControl.create(session) }.getOrNull())
-    }
+    private fun attachEffects(session: Int): List<AudioEffect> = keepWorking(
+        listOf(
+            { if (AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(session) else null },
+            { if (NoiseSuppressor.isAvailable()) NoiseSuppressor.create(session) else null },
+            { if (AutomaticGainControl.isAvailable()) AutomaticGainControl.create(session) else null },
+        ),
+        enable = { it.enabled = true; it.enabled }, release = { it.release() },
+    )
+}
+
+/** Conserva los efectos que se crean y se activan de verdad; libera los demás. Un efecto que falla nunca impide grabar. */
+internal fun <T : Any> keepWorking(create: List<() -> T?>, enable: (T) -> Boolean, release: (T) -> Unit): List<T> = create.mapNotNull { make ->
+    val e = runCatching(make).getOrNull() ?: return@mapNotNull null
+    if (runCatching { enable(e) }.getOrDefault(false)) e else { runCatching { release(e) }; null }
 }

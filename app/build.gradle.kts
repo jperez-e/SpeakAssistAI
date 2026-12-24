@@ -19,8 +19,8 @@ android {
         applicationId = "com.speakassist.ai"
         minSdk = 31
         targetSdk = 37
-        versionCode = 2
-        versionName = "0.1.1"
+        versionCode = 3
+        versionName = "0.1.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += if (providers.gradleProperty("emulatorAbi").isPresent) "x86_64" else "arm64-v8a" }
     }
@@ -46,7 +46,7 @@ android {
         create("preview") {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")
-            versionNameSuffix = "-hotfix"
+            versionNameSuffix = "-preview"
             matchingFallbacks += "release"
         }
     }
