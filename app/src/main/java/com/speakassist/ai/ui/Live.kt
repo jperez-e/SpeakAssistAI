@@ -47,6 +47,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -112,7 +114,10 @@ fun Live(app: App, onExit: () -> Unit) {
             v.suggestion?.let { SuggestionCard(it, v, s.assist, reveal, { reveal = true }, { engine?.repeatLast() }, { a -> engine?.speakSuggestion(a) }) }
             if (typing) {
                 var text by rememberSaveable { mutableStateOf("") }
-                OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), label = { Text("Escribe en ${s.profile.native.label.lowercase()} lo que quieres decir") })
+                // Sin esto, un teclado físico seguiría actuando sobre el botón enfocado (Finalizar).
+                val focus = remember { FocusRequester() }
+                LaunchedEffect(Unit) { focus.requestFocus() }
+                OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().focusRequester(focus), label = { Text("Escribe en ${s.profile.native.label.lowercase()} lo que quieres decir") })
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button({ engine?.composeFromText(text); reveal = true; typing = false }, enabled = text.isNotBlank() && engine != null) { Text("Traducir") }
                     TextButton({ typing = false }) { Text("Cerrar") }

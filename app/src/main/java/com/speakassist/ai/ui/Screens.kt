@@ -93,7 +93,7 @@ private fun ModelCard(app: App, m: ModelSpec, st: ModelStatus, active: Boolean, 
             ModelStatus.Queued -> { Text("En espera"); TextButton({ app.models.pause(m) }) { Text("Cancelar") } }
             is ModelStatus.Downloading -> {
                 LinearProgressIndicator({ st.bytes.toFloat() / st.total }, Modifier.fillMaxWidth())
-                Text("${megabytes(st.bytes)} de ${megabytes(st.total)}" + if (st.bytesPerSecond > 0) " · ${st.bytesPerSecond / 1_000_000.0.toLong().coerceAtLeast(1)} MB/s" else "")
+                Text("${megabytes(st.bytes)} de ${megabytes(st.total)}" + if (st.bytesPerSecond > 0) " · ${"%.1f".format(st.bytesPerSecond / 1e6)} MB/s" else "")
                 OutlinedButton({ app.models.pause(m) }) { Text("Pausar") }
             }
             is ModelStatus.Paused -> { Text("En pausa: ${megabytes(st.bytes)} descargados"); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Button({ app.models.download(m) }) { Text("Reanudar") }; TextButton({ app.models.delete(m) }) { Text("Descartar") } } }
@@ -236,7 +236,7 @@ fun DiagnosticsScreen(app: App, onBack: () -> Unit) {
         message?.let { Note(it) }
 
         if (d.tests.isNotEmpty()) {
-            Section("Pruebas automáticas: ${d.tests.count { it.outcome == Outcome.PASS }} de ${d.tests.size} correctas")
+            Section("Pruebas automáticas: ${d.tests.count { it.outcome == Outcome.PASS }} correctas, ${d.tests.count { it.outcome == Outcome.FAIL }} fallidas, ${d.tests.count { it.outcome == Outcome.SKIPPED }} omitidas")
             d.tests.forEach { t ->
                 Column {
                     Text(t.name)

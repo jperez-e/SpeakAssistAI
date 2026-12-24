@@ -24,6 +24,12 @@ import java.net.URL
 import java.security.MessageDigest
 
 sealed interface ModelStatus {
+    /** Texto estable para el informe exportado. */
+    val label: String get() = when (this) {
+        NotInstalled -> "No instalado"; is Paused -> "Descarga en pausa"; Queued -> "En cola"; is Downloading -> "Descargando"
+        is Verifying -> "Verificando"; Installed -> "Instalado"; is Failed -> "Error"
+    }
+
     data object NotInstalled : ModelStatus
     data class Paused(val bytes: Long) : ModelStatus
     data object Queued : ModelStatus

@@ -36,6 +36,7 @@ android {
         debug { matchingFallbacks += "release" }
         release {
             optimization { enable = true }
+            proguardFiles("proguard-rules.pro")
             signingConfig = signingConfigs.findByName("production")
         }
         // APK de prueba instalable: optimizado como release, firmado con la clave de depuración local.

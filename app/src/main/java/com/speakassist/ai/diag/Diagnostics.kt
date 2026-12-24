@@ -355,7 +355,7 @@ class Diagnostics(private val app: App) {
             at, version, app.probe.facts(), app.probe.permissions(), v.availMb, v.totalMb, v.pssMb, v.batteryPct, v.batteryTempC, DeviceProbe.thermalName(v.thermal), v.headroom,
             d.inputs.map { it.typeName }, d.outputs.map { it.typeName }, d.privateOutput?.typeName, typeOnly(app.speech.lastRoute), app.speech.engineName(),
             app.speech.offlineVoices(Language.EN).size, app.speech.offlineVoices(Language.ES).size, runCatching { NativeLib.systemInfo(app) }.getOrElse { "Error: ${it.message}" }, app.hub.status.value,
-            app.models.status.value.mapValues { it.value.javaClass.simpleName },
+            app.models.status.value.mapValues { it.value.label },
             mapOf("modo" to s.mode.name, "micrófono" to s.mic.name, "rendimiento" to s.performance.name, "voz" to s.speechModel, "lenguaje" to s.languageModel, "hilos" to "${Cpu.threads(s.performance)}"),
         )
         val st = state.value
