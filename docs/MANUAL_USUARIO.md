@@ -2,7 +2,7 @@
 
 ## Instalar
 
-1. En el teléfono, descarga [`SpeakAssist-AI-0.1.2-preview.apk`](https://github.com/jperez-e/SpeakAssistAI/releases/download/v0.1.2/SpeakAssist-AI-0.1.2-preview.apk) y ábrelo.
+1. En el teléfono, descarga [`SpeakAssist-AI-0.2.0-preview.apk`](https://github.com/jperez-e/SpeakAssistAI/releases/download/v0.2.0/SpeakAssist-AI-0.2.0-preview.apk) y ábrelo.
 2. Android pedirá permitir la instalación desde esa aplicación. En HyperOS puede aparecer además un aviso de seguridad con cuenta atrás.
 3. Abre SpeakAssist AI, lee el aviso inicial y acéptalo.
 

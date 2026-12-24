@@ -5,7 +5,7 @@
 ## Dónde está
 - APK de prueba ARM64: `dist/SpeakAssist-AI-0.2.0-preview.apk` (no se versiona; se genera con `scripts/build.ps1`).
 - Todo el alcance de la primera versión está implementado. Detalle de lo verificado en `TEST_REPORT.md` y de lo que falta en `TASKS.md`.
-- Repositorio público en GitHub, con la 0.1.0 y la 0.1.2 en Releases como versiones de prueba. La 0.2.0 no se ha subido; pedir permiso antes de subir cambios.
+- Repositorio público en GitHub, con la 0.1.0, la 0.1.2 y la 0.2.0 en Releases como versiones de prueba; pedir permiso antes de subir cambios.
 
 - Símbolos nativos para interpretar volcados: `dist/simbolos-0.1.0`, `dist/simbolos-0.1.1`, `dist/simbolos-0.1.2` y `dist/simbolos-0.2.0` (no se versionan; conservar para interpretar cierres futuros).
 
